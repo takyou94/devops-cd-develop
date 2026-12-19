@@ -3,12 +3,13 @@ apiVersion: v1
 kind: Service
 metadata:
   name: base-change
-  namespace: backend-api-develop
+  namespace: allstudy-api-dev
 spec:
   selector:
     app: base-change
   type: ClusterIP
   ports:
-    - protocol: TCP
+    - name: http
+      protocol: TCP
       port: 80
       targetPort: 8090
