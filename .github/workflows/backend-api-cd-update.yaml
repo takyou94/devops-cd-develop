@@ -1,5 +1,5 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/backend-api-cd-update.yaml
-name: Backend API CD Update
+# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/allstudy-api-cd-update.yaml
+name: Allstudy API CD Update
 on:
   workflow_call:
     inputs:
@@ -16,12 +16,14 @@ permissions:
   contents: write
 
 env:
-  APP: backend-api
-  PROJECT_NAME: backend-api
-  NAMESPACE: backend-api-develop
+  APP: allstudy-api
+  PROJECT_NAME: allstudy-api
+  ENV: dev
+  NAMESPACE: allstudy-api-dev
   ACR_HOST: ghcr.io
-  IMAGE_REPOSITORY: takyou94/backend-api
+  IMAGE_REPOSITORY: takyou94/allstudy-api
   REPLICAS: "1"
+  CONTAINER_PORT: "8090"
   MEMORY_REQUEST: "512Mi"
   MEMORY_LIMIT: "1Gi"
   CPU_REQUEST: "100m"
@@ -55,6 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           SRC="template/develop/${APP}"
+          IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
 
           render() {  # $1: 상대 경로, $2: 필수 여부
             local TEMPLATE_FILE="${SRC}/$1"
@@ -69,11 +72,15 @@ jobs:
             fi
             mkdir -p "$(dirname "$TARGET_FILE")"
             sed -e "s|{{projectName}}|${PROJECT_NAME}|g" \
+                -e "s|{{env}}|${ENV}|g" \
                 -e "s|{{namespace}}|${NAMESPACE}|g" \
                 -e "s|{{acrHost}}|${ACR_HOST}|g" \
                 -e "s|{{imageRepository}}|${IMAGE_REPOSITORY}|g" \
+                -e "s|{{image}}|${IMAGE}|g" \
                 -e "s|{{version}}|${VERSION}|g" \
+                -e "s|{{imageTag}}|${VERSION}|g" \
                 -e "s|{{replicas}}|${REPLICAS}|g" \
+                -e "s|{{containerPort}}|${CONTAINER_PORT}|g" \
                 -e "s|{{memoryRequest}}|${MEMORY_REQUEST}|g" \
                 -e "s|{{memoryLimit}}|${MEMORY_LIMIT}|g" \
                 -e "s|{{cpuRequest}}|${CPU_REQUEST}|g" \
@@ -94,7 +101,9 @@ jobs:
             for FILE in configmap.yaml deployment.yaml service.yaml kustomization.yaml; do
               render "${DIR}/${FILE}" true
             done
-            render "${DIR}/secret.yaml" false
+            for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
+              render "${DIR}/${OPT_FILE}" false
+            done
           done
 
           kubectl kustomize "gitops/develop/${APP}/application" > /dev/null
