@@ -1,5 +1,5 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/frontend-ui-cd-update.yaml
-name: Frontend UI CD Update
+# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/allstudy-ui-cd-update.yaml
+name: Allstudy UI CD Update
 on:
   workflow_call:
     inputs:
@@ -16,11 +16,12 @@ permissions:
   contents: write
 
 env:
-  APP: frontend-ui
-  PROJECT_NAME: frontend-ui
-  NAMESPACE: frontend-ui-develop
+  APP: allstudy-ui
+  PROJECT_NAME: allstudy-ui
+  ENV: dev
+  NAMESPACE: allstudy-ui-dev
   ACR_HOST: ghcr.io
-  IMAGE_REPOSITORY: takyou94/frontend-ui
+  IMAGE_REPOSITORY: takyou94/allstudy-ui
   REPLICAS: "1"
   CONTAINER_PORT: "3000"
   HEALTH_PATH: "/api/health"
@@ -28,7 +29,6 @@ env:
   MEMORY_LIMIT: "512Mi"
   CPU_REQUEST: "100m"
   CPU_LIMIT: "300m"
-  BACKEND_API_URL: "http://backend-api-develop.backend-api-develop.svc.cluster.local"
   # --- 향후 연동 시 템플릿 주석 해제와 함께 실제 값으로 변경 ---
   NEXTAUTH_URL: "https://ui.develop.example.co.kr"
 
@@ -57,6 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           SRC="template/develop/${APP}"
+          IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
 
           render() {  # $1: 상대 경로, $2: 필수 여부
             local TEMPLATE_FILE="${SRC}/$1"
@@ -71,10 +72,13 @@ jobs:
             fi
             mkdir -p "$(dirname "$TARGET_FILE")"
             sed -e "s|{{projectName}}|${PROJECT_NAME}|g" \
+                -e "s|{{env}}|${ENV}|g" \
                 -e "s|{{namespace}}|${NAMESPACE}|g" \
                 -e "s|{{acrHost}}|${ACR_HOST}|g" \
                 -e "s|{{imageRepository}}|${IMAGE_REPOSITORY}|g" \
+                -e "s|{{image}}|${IMAGE}|g" \
                 -e "s|{{version}}|${VERSION}|g" \
+                -e "s|{{imageTag}}|${VERSION}|g" \
                 -e "s|{{replicas}}|${REPLICAS}|g" \
                 -e "s|{{containerPort}}|${CONTAINER_PORT}|g" \
                 -e "s|{{healthPath}}|${HEALTH_PATH}|g" \
@@ -82,7 +86,6 @@ jobs:
                 -e "s|{{memoryLimit}}|${MEMORY_LIMIT}|g" \
                 -e "s|{{cpuRequest}}|${CPU_REQUEST}|g" \
                 -e "s|{{cpuLimit}}|${CPU_LIMIT}|g" \
-                -e "s|{{backendApiUrl}}|${BACKEND_API_URL}|g" \
                 -e "s|{{nextAuthUrl}}|${NEXTAUTH_URL}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
 
@@ -98,7 +101,9 @@ jobs:
             for FILE in configmap.yaml deployment.yaml service.yaml kustomization.yaml; do
               render "${DIR}/${FILE}" true
             done
-            render "${DIR}/secret.yaml" false
+            for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
+              render "${DIR}/${OPT_FILE}" false
+            done
           done
 
           kubectl kustomize "gitops/develop/${APP}/application" > /dev/null
