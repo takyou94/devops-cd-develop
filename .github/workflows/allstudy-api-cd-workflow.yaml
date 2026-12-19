@@ -1,5 +1,5 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/backend-api-cd-workflow.yaml
-name: Backend API CD
+# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/.github/workflows/allstudy-api-cd-workflow.yaml
+name: Allstudy API CD
 on:
   workflow_dispatch:
     inputs:
@@ -20,11 +20,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP: backend-api
-  PROJECT_NAME: backend-api
-  NAMESPACE: backend-api-develop
+  APP: allstudy-api
+  PROJECT_NAME: allstudy-api
+  ENV: dev
+  NAMESPACE: allstudy-api-dev
   ACR_HOST: ghcr.io
-  IMAGE_REPOSITORY: takyou94/backend-api
+  IMAGE_REPOSITORY: takyou94/allstudy-api
   KCTX: docker-desktop
 
 jobs:
@@ -58,11 +59,12 @@ jobs:
           if [ -f "$TARGET" ] && [ "$(yq "${Q} | length" "$TARGET")" -gt 0 ]; then
             # 기존 elements는 유지하고, 없는 항목만 추가
             if [ "$(yq "[${Q}[] | select(.projectName == strenv(PROJECT_NAME))] | length" "$TARGET")" = "0" ]; then
-              yq -i "${Q} += [{\"projectName\": strenv(PROJECT_NAME), \"namespace\": strenv(NAMESPACE), \"acrHost\": strenv(ACR_HOST), \"imageRepository\": strenv(IMAGE_REPOSITORY)}]" "$TARGET"
+              yq -i "${Q} += [{\"projectName\": strenv(PROJECT_NAME), \"env\": strenv(ENV), \"namespace\": strenv(NAMESPACE), \"acrHost\": strenv(ACR_HOST), \"imageRepository\": strenv(IMAGE_REPOSITORY)}]" "$TARGET"
             fi
           else
             mkdir -p "$(dirname "$TARGET")"
             sed -e "s|{{projectName}}|${PROJECT_NAME}|g" \
+                -e "s|{{env}}|${ENV}|g" \
                 -e "s|{{namespace}}|${NAMESPACE}|g" \
                 -e "s|{{repoURL}}|${REPO_URL}|g" \
                 -e "s|{{acrHost}}|${ACR_HOST}|g" \
@@ -143,7 +145,7 @@ jobs:
     needs: decode-projects
     permissions:
       contents: write
-    uses: ./.github/workflows/backend-api-cd-update.yaml
+    uses: ./.github/workflows/allstudy-api-cd-update.yaml
     with:
       version: ${{ needs.decode-projects.outputs.tag }}
 
@@ -168,7 +170,7 @@ jobs:
       - name: Base와 ApplicationSet 적용
         run: |
           set -eu
-          ARGO_APP="${PROJECT_NAME}-develop-as"
+          ARGO_APP="${PROJECT_NAME}-${ENV}-as"
           k() { kubectl --context "$KCTX" "$@"; }
           k apply -f develop/argocd/argocd-server-lb.yaml
           k apply -f "develop/${APP}/application-set/ApplicationSet.yaml"
@@ -188,8 +190,8 @@ jobs:
           set -eu
           set -o pipefail
           export GIT_TERMINAL_PROMPT=0
-          ARGO_APP="${PROJECT_NAME}-develop-as"
-          DEPLOY="${PROJECT_NAME}-develop-deploy"
+          ARGO_APP="${PROJECT_NAME}-${ENV}-as"
+          DEPLOY="${PROJECT_NAME}-${ENV}-deploy"
           k() { kubectl --context "$KCTX" "$@"; }
 
           REV="${COMMIT_SHA}"
