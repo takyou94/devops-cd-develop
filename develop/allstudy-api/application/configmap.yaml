@@ -1,6 +1,6 @@
 # 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/backend-api/application/configmap.yaml
-kind: ConfigMap
 apiVersion: v1
+kind: ConfigMap
 metadata:
   name: allstudy-api-dev-configmap
 data:
