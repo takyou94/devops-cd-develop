@@ -15,7 +15,7 @@ data:
         id: github
         name: GitHub
         config:
-          clientID: __ARGOCD_CLIENT_ID__
+          clientID: $dex.github.clientID
           clientSecret: $dex.github.clientSecret
           # --- 향후 특정 GitHub 조직만 로그인 허용 시 해제 ---
           # orgs:
