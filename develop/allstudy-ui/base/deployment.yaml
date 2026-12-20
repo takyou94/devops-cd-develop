@@ -1,9 +1,8 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/base/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: base-deployment-change
-  namespace: frontend-ui-develop
+  namespace: allstudy-ui-dev
 spec:
   replicas: 0
   selector:
@@ -14,7 +13,7 @@ spec:
       labels:
         app: base-change
     spec:
-      # --- 향후 Private 레지스트리 / ACR 인증 연동 시 해제 ---
+      # --- 향후 Private 레지스트리 / ACR 인증 연동 시 주석 해제 ---
       # imagePullSecrets:
       #   - name: acr-auth
       containers: []
