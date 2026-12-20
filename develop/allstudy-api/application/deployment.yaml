@@ -12,7 +12,7 @@ spec:
     metadata:
       labels:
         app: allstudy-api-dev
-        color: develop
+        color: dev
     spec:
       serviceAccountName: allstudy-api-dev-sa
       # --- 향후 내부 도메인 / IP 연동 시 해제 ---
