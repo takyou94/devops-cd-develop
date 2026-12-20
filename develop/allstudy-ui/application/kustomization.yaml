@@ -1,4 +1,3 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/application/kustomization.yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -23,5 +22,5 @@ patches:
     options:
       allowNameChange: true
 images:
-  - name: ghcr.io/takyou94/frontend-ui
+  - name: ghcr.io/takyou94/allstudy-ui
     newTag: "v1.0.10-364ac47fa3c01338db86762ccb50bab4d03ff8cb"
