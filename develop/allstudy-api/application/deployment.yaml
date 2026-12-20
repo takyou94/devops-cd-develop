@@ -2,20 +2,19 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: backend-api-develop-deploy
+  name: allstudy-api-dev-deploy
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: backend-api-develop
+      app: allstudy-api-dev
   template:
     metadata:
       labels:
-        app: backend-api-develop
+        app: allstudy-api-dev
         color: develop
     spec:
-      # --- 향후 Workload Identity / ServiceAccount 연동 시 해제 ---
-      # serviceAccountName: backend-api-develop-sa
+      serviceAccountName: allstudy-api-dev-sa
       # --- 향후 내부 도메인 / IP 연동 시 해제 ---
       # hostAliases:
       #   - ip: "10.0.0.10"
@@ -26,8 +25,8 @@ spec:
       #       - "prometheus.develop.example.co.kr"
       #       - "elasticsearch.develop.example.co.kr"
       containers:
-        - name: backend-api-develop
-          image: ghcr.io/takyou94/backend-api
+        - name: allstudy-api-dev
+          image: ghcr.io/takyou94/allstudy-api
           ports:
             - containerPort: 8090
               name: http
@@ -67,38 +66,34 @@ spec:
             #   mountPath: /nas-storage
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/readiness
               port: 8090
               scheme: HTTP
-            initialDelaySeconds: 60
-            timeoutSeconds: 30
+            initialDelaySeconds: 30
+            timeoutSeconds: 10
             periodSeconds: 30
             successThreshold: 1
             failureThreshold: 5
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: 8090
               scheme: HTTP
-            initialDelaySeconds: 60
-            timeoutSeconds: 30
+            initialDelaySeconds: 30
+            timeoutSeconds: 10
             periodSeconds: 30
             successThreshold: 1
             failureThreshold: 5
       volumes:
         - name: tmp
           emptyDir: {}
-        # --- 향후 Azure Key Vault CSI 연동 시 해제 ---
+        # --- 향후 Azure Key Vault CSI 전환 시 주석 해제 ---
         # - name: kv-csi-volume
         #   csi:
         #     driver: secrets-store.csi.k8s.io
         #     readOnly: true
         #     volumeAttributes:
-        #       secretProviderClass: backend-api-develop-spc
-        # --- 향후 NAS 로그 볼륨 연동 시 해제 ---
-        # - name: nas-storage
-        #   persistentVolumeClaim:
-        #     claimName: backend-api-develop-nas-pvc
+        #       secretProviderClass: dev-allstudy-api-spc
   strategy:
     type: RollingUpdate
     rollingUpdate:
