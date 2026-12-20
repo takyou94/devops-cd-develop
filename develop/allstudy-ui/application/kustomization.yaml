@@ -23,4 +23,4 @@ patches:
       allowNameChange: true
 images:
   - name: ghcr.io/takyou94/allstudy-ui
-    newTag: "v1.0.10-364ac47fa3c01338db86762ccb50bab4d03ff8cb"
+    newTag: "v1.0.3-cda3a0b32e670883a74c59d460049fffd3f69431"
