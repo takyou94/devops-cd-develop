@@ -1,24 +1,23 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/application/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: frontend-ui-develop-deploy
+  name: allstudy-ui-dev-deploy
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: frontend-ui-develop
+      app: allstudy-ui-dev
   template:
     metadata:
       labels:
-        app: frontend-ui-develop
-        color: develop
+        app: allstudy-ui-dev
+        color: dev
     spec:
-      # --- 향후 Workload Identity / ServiceAccount 연동 시 해제 ---
-      # serviceAccountName: frontend-ui-develop-sa
+      # --- 향후 Workload Identity / ServiceAccount 연동 시 주석 해제 ---
+      # serviceAccountName: allstudy-ui-dev-sa
       containers:
-        - name: frontend-ui-develop
-          image: ghcr.io/takyou94/frontend-ui
+        - name: allstudy-ui-dev
+          image: ghcr.io/takyou94/allstudy-ui
           ports:
             - containerPort: 3000
               name: http
@@ -33,10 +32,10 @@ spec:
             allowPrivilegeEscalation: false
           envFrom:
             - configMapRef:
-                name: frontend-ui-develop-configmap
-            # --- 향후 Secret / Key Vault 연동 시 해제 ---
+                name: allstudy-ui-dev-configmap
+            # --- 향후 Secret / Key Vault 연동 시 주석 해제 ---
             # - secretRef:
-            #     name: frontend-ui-develop-secret
+            #     name: dev-allstudy-ui-secret
           env:
             - name: POD_NAME
               valueFrom:
@@ -45,10 +44,6 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            # --- 향후 Azure Key Vault CSI 연동 시 해제 ---
-            # - name: kv-csi-volume
-            #   mountPath: /mnt/secrets-store
-            #   readOnly: true
           readinessProbe:
             httpGet:
               path: /api/health
@@ -72,13 +67,6 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        # --- 향후 Azure Key Vault CSI 연동 시 해제 ---
-        # - name: kv-csi-volume
-        #   csi:
-        #     driver: secrets-store.csi.k8s.io
-        #     readOnly: true
-        #     volumeAttributes:
-        #       secretProviderClass: frontend-ui-develop-spc
   strategy:
     type: RollingUpdate
     rollingUpdate:
