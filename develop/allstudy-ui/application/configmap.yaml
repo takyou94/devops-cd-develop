@@ -1,10 +1,9 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/application/configmap.yaml
-kind: ConfigMap
 apiVersion: v1
+kind: ConfigMap
 metadata:
-  name: frontend-ui-develop-configmap
+  name: allstudy-ui-dev-configmap
 data:
   NODE_ENV: production
-  # --- 향후 NextAuth 연동 시 해제 ---
+  # --- 향후 NextAuth 연동 시 주석 해제 ---
   # NEXTAUTH_URL: "https://ui.develop.example.co.kr"
-  BACKEND_API_URL: "http://backend-api-develop.backend-api-develop.svc.cluster.local"
+  BACKEND_API_URL: "http://allstudy-api-dev.allstudy-api-dev.svc.cluster.local"
