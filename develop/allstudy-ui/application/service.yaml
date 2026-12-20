@@ -1,9 +1,8 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/application/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
-  name: frontend-ui-develop
+  name: allstudy-ui-dev
 spec:
   selector:
-    app: frontend-ui-develop
-    color: develop
+    app: allstudy-ui-dev
+    color: dev
