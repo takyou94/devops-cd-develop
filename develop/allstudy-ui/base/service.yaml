@@ -1,9 +1,8 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-template/develop/frontend-ui/base/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: base-change
-  namespace: frontend-ui-develop
+  namespace: allstudy-ui-dev
 spec:
   selector:
     app: base-change
