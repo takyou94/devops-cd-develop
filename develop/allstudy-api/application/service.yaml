@@ -1,9 +1,9 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/backend-api/application/service.yaml
+# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/allstudy-api/application/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
-  name: backend-api-develop
+  name: allstudy-api-dev
 spec:
   selector:
-    app: backend-api-develop
-    color: develop
+    app: allstudy-api-dev
+    color: dev
