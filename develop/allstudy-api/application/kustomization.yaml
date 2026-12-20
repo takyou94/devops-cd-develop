@@ -30,4 +30,4 @@ patches:
   #     allowNameChange: true
 images:
   - name: ghcr.io/takyou94/allstudy-api
-    newTag: "v1.0.10-2393775c6f8ce6f8b1ea921d97885db67c41dd0d"
+    newTag: "v1.0.2-879644b76322548413ac7485202fe2c4921042f2"

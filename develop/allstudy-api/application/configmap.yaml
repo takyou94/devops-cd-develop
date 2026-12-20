@@ -1,17 +1,8 @@
-apiVersion: v1
 kind: ConfigMap
+apiVersion: v1
 metadata:
   name: allstudy-api-dev-configmap
 data:
-  # --- 향후 패키지 로깅 / DB(p6spy, Hibernate) / 사내 SSL 연동 시 JAVA_TOOL_OPTIONS 내부에 추가 ---
-  # (YAML '>-' 블록 안에서는 #이 주석이 아니라 JVM 인자로 들어가므로 블록 바깥에 둡니다)
-  # -Dlogging.level.com.example.sample=DEBUG
-  # -Dlogging.level.p6spy=DEBUG
-  # -Dlogging.level.org.hibernate.SQL=DEBUG
-  # -Dlogging.level.org.hibernate.type.descriptor.sql=TRACE
-  # -Dcom.sun.net.ssl.checkRevocation=false
-  # -Dcom.sun.security.enableCRLDP=false
-  # -Djdk.tls.client.enableStatusRequestExtension=false
   JAVA_TOOL_OPTIONS: >-
     -XX:+UseContainerSupport
     -XX:InitialRAMPercentage=50.0

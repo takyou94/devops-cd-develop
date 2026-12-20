@@ -4,6 +4,6 @@ metadata:
   name: base-configmap-change
   namespace: allstudy-api-dev
 data:
-  JAVA_OPTIONS: -Duser.language=ko -Duser.country=KR
   SPRING_PROFILES_ACTIVE: dev
+  JAVA_OPTIONS: -Duser.language=ko -Duser.country=KR
   TZ: "Asia/Seoul"
