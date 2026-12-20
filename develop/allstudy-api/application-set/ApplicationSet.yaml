@@ -1,31 +1,32 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/backend-api/application-set/ApplicationSet.yaml
+# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/allstudy-api/application-set/ApplicationSet.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: backend-api-develop-application-set
+  name: allstudy-api-dev-application-set
   namespace: argocd
 spec:
-  # backend-api 형태는 저장소 렌더링용, {{ .projectName }} 형태는 Argo CD(goTemplate)용으로 구분
+  # allstudy-api 형태는 저장소 렌더링용, {{ .projectName }} 형태는 Argo CD(goTemplate)용으로 구분
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
     - list:
         elements:
-          - projectName: "backend-api"
-            namespace: "backend-api-develop"
+          - projectName: "allstudy-api"
+            env: "dev"
+            namespace: "allstudy-api-dev"
             acrHost: "ghcr.io"
-            imageRepository: "takyou94/backend-api"
+            imageRepository: "takyou94/allstudy-api"
             # --- 향후 ApplicationSet 단에서 태그를 직접 제어할 때 해제 ---
             # version: "latest"
   template:
     metadata:
-      name: '{{ .projectName }}-develop-as'
+      name: '{{ .projectName }}-{{ .env }}-as'
     spec:
       project: default
       source:
         repoURL: https://github.com/takyou94/devops-cd-develop.git
         targetRevision: HEAD
-        path: develop/backend-api/application
+        path: develop/allstudy-api/application
         # --- kustomization.yaml의 newTag를 덮어쓰므로 현재는 주석 처리 ---
         # kustomize:
         #   images:
