@@ -1,4 +1,3 @@
-# 경로 : /Users/bigongja/Documents/MyArea/github/githubAction/devops-cd-develop/develop/backend-api/base/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
