@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: ConfigMap
+      name: base-configmap-change
+    path: configmap.yaml
+    options:
+      allowNameChange: true
+  - target:
+      kind: CronJob
+      name: base-cronjob-change
+    path: cronjob.yaml
+    options:
+      allowNameChange: true
+images:
+  - name: ghcr.io/takyou94/allstudy-batch
+    newTag: "v1.0.1-<최신_커밋_SHA>"

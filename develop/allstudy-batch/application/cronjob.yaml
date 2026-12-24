@@ -1,0 +1,52 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: allstudy-batch-dev-cronjob
+spec:
+  schedule: "0 3 * * *"
+  timeZone: "Asia/Seoul"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: allstudy-batch-dev
+            color: dev
+        spec:
+          # --- 향후 Workload Identity / ServiceAccount 연동 시 해제 ---
+          # serviceAccountName: allstudy-batch-dev-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: allstudy-batch-dev
+              image: ghcr.io/takyou94/allstudy-batch
+              resources:
+                requests:
+                  memory: "512Mi"
+                  cpu: "100m"
+                limits:
+                  memory: "1Gi"
+                  cpu: "500m"
+              securityContext:
+                allowPrivilegeEscalation: false
+              envFrom:
+                - configMapRef:
+                    name: allstudy-batch-dev-configmap
+                # --- 추후 DB 및 외부 API 키 Secret 생성 후 해제 ---
+                # - secretRef:
+                #     name: dev-allstudy-batch-secret
+              env:
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}

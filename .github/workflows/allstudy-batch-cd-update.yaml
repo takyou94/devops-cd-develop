@@ -1,0 +1,140 @@
+name: Allstudy Batch CD Update
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: '배포할 이미지 태그'
+        type: string
+        required: true
+      batch_job_name:
+        description: '실행할 Spring Batch Job 이름'
+        type: string
+        default: sampleWordJob
+      cron_schedule:
+        description: 'CronJob 스케줄'
+        type: string
+        default: '0 3 * * *'
+      suspend:
+        description: 'CronJob 일시 중지 여부'
+        type: boolean
+        default: true
+    outputs:
+      commit_sha:
+        description: 'GitOps 반영 커밋 SHA'
+        value: ${{ jobs.render.outputs.commit_sha }}
+
+permissions:
+  contents: write
+
+env:
+  APP: allstudy-batch
+  PROJECT_NAME: allstudy-batch
+  ENV: dev
+  NAMESPACE: allstudy-batch-dev
+  ACR_HOST: ghcr.io
+  IMAGE_REPOSITORY: takyou94/allstudy-batch
+  MEMORY_REQUEST: "512Mi"
+  MEMORY_LIMIT: "1Gi"
+  CPU_REQUEST: "100m"
+  CPU_LIMIT: "500m"
+
+jobs:
+  render:
+    name: "Render manifests"
+    runs-on: ubuntu-latest
+    outputs:
+      commit_sha: ${{ steps.push.outputs.commit_sha }}
+    steps:
+      - name: Check out GitOps repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          path: gitops
+
+      - name: Check template repository
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/devops-cd-template
+          path: template
+
+      - name: 템플릿 렌더링 (항상 덮어쓰기)
+        env:
+          VERSION: ${{ inputs.version }}
+          BATCH_JOB_NAME: ${{ inputs.batch_job_name }}
+          CRON_SCHEDULE: ${{ inputs.cron_schedule }}
+          SUSPEND: ${{ inputs.suspend }}
+        run: |
+          set -euo pipefail
+          SRC="template/develop/${APP}"
+          IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
+
+          render() {  # $1: 상대 경로, $2: 필수 여부
+            local TEMPLATE_FILE="${SRC}/$1"
+            local TARGET_FILE="gitops/develop/${APP}/$1"
+            if [ ! -f "$TEMPLATE_FILE" ]; then
+              if [ "$2" = "true" ]; then
+                echo "::error::필수 템플릿이 없습니다: $1"
+                exit 1
+              fi
+              echo "건너뜀 (선택 파일): $1"
+              return 0
+            fi
+            mkdir -p "$(dirname "$TARGET_FILE")"
+            sed -e "s|{{projectName}}|${PROJECT_NAME}|g" \
+                -e "s|{{env}}|${ENV}|g" \
+                -e "s|{{namespace}}|${NAMESPACE}|g" \
+                -e "s|{{acrHost}}|${ACR_HOST}|g" \
+                -e "s|{{imageRepository}}|${IMAGE_REPOSITORY}|g" \
+                -e "s|{{image}}|${IMAGE}|g" \
+                -e "s|{{version}}|${VERSION}|g" \
+                -e "s|{{imageTag}}|${VERSION}|g" \
+                -e "s|{{memoryRequest}}|${MEMORY_REQUEST}|g" \
+                -e "s|{{memoryLimit}}|${MEMORY_LIMIT}|g" \
+                -e "s|{{cpuRequest}}|${CPU_REQUEST}|g" \
+                -e "s|{{cpuLimit}}|${CPU_LIMIT}|g" \
+                -e "s|{{batchJobName}}|${BATCH_JOB_NAME}|g" \
+                -e "s|{{cronSchedule}}|${CRON_SCHEDULE}|g" \
+                -e "s|{{suspend}}|${SUSPEND}|g" \
+                "$TEMPLATE_FILE" > "$TARGET_FILE"
+
+            # 주석 줄과 Argo CD GoTemplate({{ .xxx }})을 제외한 미치환 플레이스홀더 검증
+            if grep -vE '^[[:space:]]*#' "$TARGET_FILE" | grep -Eq '\{\{[a-zA-Z0-9_]+\}\}'; then
+              echo "::error::치환되지 않은 값이 있습니다: $1"
+              grep -nE '\{\{[a-zA-Z0-9_]+\}\}' "$TARGET_FILE" || true
+              exit 1
+            fi
+          }
+
+          for DIR in base application; do
+            for FILE in configmap.yaml cronjob.yaml kustomization.yaml; do
+              render "${DIR}/${FILE}" true
+            done
+            for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
+              render "${DIR}/${OPT_FILE}" false
+            done
+          done
+
+          kubectl kustomize "gitops/develop/${APP}/application" > /dev/null
+
+      - name: 커밋과 푸시
+        id: push
+        working-directory: gitops
+        env:
+          VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "develop/${APP}/base" "develop/${APP}/application"
+          if git diff --staged --quiet; then
+            COMMIT_SHA=$(git rev-parse HEAD)
+            echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+            echo "- ${APP}: 내용이 같아 커밋을 건너뜀 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -m "Deploy ${APP} ${VERSION}"
+          git push || { git pull --rebase origin "$REF_NAME"; git push; }
+          COMMIT_SHA=$(git rev-parse HEAD)
+          echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "- ${APP}: \`${VERSION}\` 커밋, 푸시 완료 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"

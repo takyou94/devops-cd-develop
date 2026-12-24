@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: allstudy-batch-dev-application-set
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - projectName: allstudy-batch
+            env: dev
+            namespace: allstudy-batch-dev
+            acrHost: ghcr.io
+            imageRepository: takyou94/allstudy-batch
+  template:
+    metadata:
+      name: '{{ .projectName }}-{{ .env }}-as'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/takyou94/devops-cd-develop.git
+        targetRevision: HEAD
+        path: 'develop/{{ .projectName }}/application'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ .namespace }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

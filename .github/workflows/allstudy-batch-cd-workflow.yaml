@@ -1,0 +1,309 @@
+name: Allstudy Batch CD
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '배포할 소스 브랜치'
+        type: string
+        default: main
+      batch_job_name:
+        description: '실행할 Spring Batch Job 이름'
+        type: string
+        default: sampleWordJob
+      cron_schedule:
+        description: 'CronJob 스케줄 (Asia/Seoul)'
+        type: string
+        default: '0 3 * * *'
+      suspend:
+        description: 'CronJob 자동 스케줄 일시 중지 (수동 테스트 시 true)'
+        type: boolean
+        default: true
+      sync:
+        description: 'Argo CD Sync 실행'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-develop
+  cancel-in-progress: false
+
+env:
+  APP: allstudy-batch
+  PROJECT_NAME: allstudy-batch
+  ENV: dev
+  NAMESPACE: allstudy-batch-dev
+  ACR_HOST: ghcr.io
+  IMAGE_REPOSITORY: takyou94/allstudy-batch
+  KCTX: docker-desktop
+
+jobs:
+  stage1-base:
+    name: "1. Stage1 - Base + ApplicationSet"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          path: gitops
+
+      - name: Check template repository
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/devops-cd-template
+          path: template
+
+      - name: ApplicationSet 생성 또는 병합
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          FILE="develop/${APP}/application-set/ApplicationSet.yaml"
+          TARGET="gitops/${FILE}"
+          Q='.spec.generators[0].list.elements'
+
+          if [ -f "$TARGET" ] && [ "$(yq "${Q} | length" "$TARGET")" -gt 0 ]; then
+            if [ "$(yq "[${Q}[] | select(.projectName == strenv(PROJECT_NAME))] | length" "$TARGET")" = "0" ]; then
+              yq -i "${Q} += [{\"projectName\": strenv(PROJECT_NAME), \"env\": strenv(ENV), \"namespace\": strenv(NAMESPACE), \"acrHost\": strenv(ACR_HOST), \"imageRepository\": strenv(IMAGE_REPOSITORY)}]" "$TARGET"
+            fi
+          else
+            mkdir -p "$(dirname "$TARGET")"
+            sed -e "s|{{projectName}}|${PROJECT_NAME}|g" \
+                -e "s|{{env}}|${ENV}|g" \
+                -e "s|{{namespace}}|${NAMESPACE}|g" \
+                -e "s|{{repoURL}}|${REPO_URL}|g" \
+                -e "s|{{acrHost}}|${ACR_HOST}|g" \
+                -e "s|{{imageRepository}}|${IMAGE_REPOSITORY}|g" \
+                "template/${FILE}" > "$TARGET"
+
+            if grep -vE '^[[:space:]]*#' "$TARGET" | grep -Eq '\{\{[a-zA-Z0-9_]+\}\}'; then
+              echo "::error::ApplicationSet에 치환되지 않은 값이 있습니다."
+              grep -nE '\{\{[a-zA-Z0-9_]+\}\}' "$TARGET" || true
+              exit 1
+            fi
+          fi
+
+          cd gitops
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          if ! git diff --staged --quiet; then
+            git commit -m "Update ApplicationSet ${APP}"
+            git push || { git pull --rebase origin "$REF_NAME"; git push; }
+          fi
+
+  decode-projects:
+    name: "2. Decode project"
+    needs: stage1-base
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.decode.outputs.tag }}
+    steps:
+      - name: 브랜치의 커밋과 이미지 태그 조회
+        id: decode
+        env:
+          BRANCH: ${{ inputs.branch }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          OWNER_LC=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          BRANCH="${BRANCH:-main}"
+
+          if ! git check-ref-format --branch "$BRANCH" > /dev/null 2>&1; then
+            echo "::error::${APP}: 올바르지 않은 브랜치 이름입니다."
+            exit 1
+          fi
+
+          REPO="${OWNER_LC}/${APP}"
+          SHA=$(git ls-remote "https://github.com/${REPO}.git" "refs/heads/${BRANCH}" | cut -f1 || true)
+          if [ -z "$SHA" ]; then
+            echo "::error::${REPO}에서 브랜치 '${BRANCH}'를 찾을 수 없습니다. 이름과 Public 여부를 확인하세요."
+            exit 1
+          fi
+
+          TOKEN=$(curl -fsSL "https://ghcr.io/token?service=ghcr.io&scope=repository:${REPO}:pull" | jq -r '.token // empty' || true)
+          TAG=""
+          if [ -n "$TOKEN" ]; then
+            TAGS_JSON=$(curl -fsSL -H "Authorization: Bearer ${TOKEN}" "https://ghcr.io/v2/${REPO}/tags/list?n=1000" 2>/dev/null || true)
+            if [ -n "$TAGS_JSON" ]; then
+              TAG=$(echo "$TAGS_JSON" \
+                | jq -r '.tags[]? // empty' \
+                | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+-${SHA}$" \
+                | sort -V \
+                | tail -n 1 || true)
+            fi
+          fi
+
+          IMAGE="ghcr.io/${REPO}"
+          if [ -z "$TAG" ] || ! docker manifest inspect "${IMAGE}:${TAG}" > /dev/null 2>&1; then
+            echo "::error::${IMAGE}에서 커밋 '${SHA}'의 빌드 이미지를 찾을 수 없습니다. 해당 브랜치로 CI를 먼저 실행하세요."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "- ${APP} \`${BRANCH}\` → \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  update-projects:
+    name: "3. update-projects"
+    needs: decode-projects
+    permissions:
+      contents: write
+    uses: ./.github/workflows/allstudy-batch-cd-update.yaml
+    with:
+      version: ${{ needs.decode-projects.outputs.tag }}
+      batch_job_name: ${{ inputs.batch_job_name }}
+      cron_schedule: ${{ inputs.cron_schedule }}
+      suspend: ${{ inputs.suspend }}
+
+  argocd-sync-all:
+    name: "4. argocd-sync"
+    needs: update-projects
+    if: ${{ inputs.sync }}
+    runs-on: [self-hosted, docker-desktop]
+    timeout-minutes: 15
+    env:
+      COMMIT_SHA: ${{ needs.update-projects.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: PATH 설정 (Homebrew)
+        run: |
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+
+      - name: Base와 ApplicationSet 적용
+        run: |
+          set -eu
+          ARGO_APP="${PROJECT_NAME}-${ENV}-as"
+          k() { kubectl --context "$KCTX" "$@"; }
+          k apply -f develop/argocd/argocd-server-lb.yaml
+          k apply -f "develop/${APP}/application-set/ApplicationSet.yaml"
+          for i in $(seq 1 30); do
+            P=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.spec.source.path}' 2>/dev/null || true)
+            [ "$P" = "develop/${APP}/application" ] && exit 0
+            sleep 2
+          done
+          echo "::error::Application(${ARGO_APP})의 path가 갱신되지 않았습니다."
+          exit 1
+
+      - name: Argo CD Sync
+        env:
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          set -o pipefail
+          export GIT_TERMINAL_PROMPT=0
+          ARGO_APP="${PROJECT_NAME}-${ENV}-as"
+          CRONJOB="${PROJECT_NAME}-${ENV}-cronjob"
+          k() { kubectl --context "$KCTX" "$@"; }
+
+          REV="${COMMIT_SHA}"
+          if [ -z "$REV" ]; then
+            REV=$(git ls-remote "https://github.com/${REPO}.git" "refs/heads/${REF_NAME}" | cut -f1)
+          fi
+          if [ -z "$REV" ]; then
+            echo "::error::devops-cd-develop의 '${REF_NAME}' 브랜치 커밋을 찾을 수 없습니다."
+            exit 1
+          fi
+          echo "Sync 대상 커밋: ${REV} / Application: ${ARGO_APP}"
+
+          # 1) Hard refresh 후 Argo CD가 새 커밋을 읽을 때까지 대기
+          k -n argocd annotate application "$ARGO_APP" argocd.argoproj.io/refresh=hard --overwrite
+          REFRESH_OK=false
+          for i in $(seq 1 60); do
+            CUR=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.sync.revision}' 2>/dev/null || true)
+            ANN=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/refresh}' 2>/dev/null || true)
+            if [ "$CUR" = "$REV" ] && [ -z "$ANN" ]; then
+              REFRESH_OK=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$REFRESH_OK" != "true" ]; then
+            echo "::error::Hard refresh가 시간 내에 완료되지 않았습니다. (현재 리비전: ${CUR:-없음}, 기대 리비전: ${REV})"
+            exit 1
+          fi
+
+          # 2) Sync 작업 지정
+          PREV=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.startedAt}' 2>/dev/null || true)
+          k -n argocd patch application "$ARGO_APP" --type merge \
+            -p "{\"operation\":{\"initiatedBy\":{\"username\":\"github-actions\"},\"sync\":{\"revision\":\"${REV}\",\"syncOptions\":[\"CreateNamespace=true\"]}}}"
+
+          # 3) Sync 작업 완료 대기
+          SYNC_DONE=false
+          PHASE=""
+          for i in $(seq 1 90); do
+            STARTED=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.startedAt}' 2>/dev/null || true)
+            PHASE=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
+            if [ -n "$STARTED" ] && [ "$STARTED" != "$PREV" ] && [ -n "$PHASE" ] && [ "$PHASE" != "Running" ]; then
+              SYNC_DONE=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$SYNC_DONE" != "true" ]; then
+            echo "::error::새 Sync 작업 완료가 시간 내에 확인되지 않았습니다. (마지막 상태: ${PHASE:-알 수 없음})"
+            exit 1
+          fi
+          if [ "$PHASE" != "Succeeded" ]; then
+            MSG=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.message}' 2>/dev/null || true)
+            echo "::error::Sync 결과가 ${PHASE:-알 수 없음}입니다. ${MSG}"
+            exit 1
+          fi
+
+          # 4) CronJob 생성 및 반영 상태 확인
+          k -n "$NAMESPACE" get cronjob "$CRONJOB" > /dev/null
+
+          SYNC=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.sync.status}')
+          HEALTH=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.health.status}')
+          IMG=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')
+          SCHEDULE=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.schedule}')
+          SUSPEND=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.suspend}')
+          {
+            echo "### ✅ argocd-sync-all: ${ARGO_APP}"
+            echo
+            echo "| 항목 | 값 |"
+            echo "|---|---|"
+            echo "| Sync 작업 | ${PHASE} |"
+            echo "| Sync 상태 | ${SYNC} |"
+            echo "| Health | ${HEALTH} |"
+            echo "| 네임스페이스 | \`${NAMESPACE}\` |"
+            echo "| CronJob | \`${CRONJOB}\` |"
+            echo "| 스케줄 | \`${SCHEDULE}\` (suspend: \`${SUSPEND}\`) |"
+            echo "| 배포된 이미지 | \`${IMG}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  summary:
+    name: "5. Summary"
+    needs: [stage1-base, decode-projects, update-projects, argocd-sync-all]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 배포 요약
+        env:
+          TAG: ${{ needs.decode-projects.outputs.tag }}
+          R1: ${{ needs.stage1-base.result }}
+          R2: ${{ needs.decode-projects.result }}
+          R3: ${{ needs.update-projects.result }}
+          R4: ${{ needs.argocd-sync-all.result }}
+        run: |
+          {
+            echo "## 🚀 ${APP} CD 요약"
+            echo
+            echo "| 항목 | 값 |"
+            echo "|---|---|"
+            echo "| 이미지 태그 | ${TAG:-확인 불가} |"
+            echo "| 1. Stage1 | ${R1} |"
+            echo "| 2. Decode | ${R2} |"
+            echo "| 3. update-projects | ${R3} |"
+            echo "| 4. argocd-sync | ${R4} |"
+          } >> "$GITHUB_STEP_SUMMARY"
