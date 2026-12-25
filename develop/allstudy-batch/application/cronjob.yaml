@@ -24,6 +24,8 @@ spec:
           containers:
             - name: allstudy-batch-dev
               image: ghcr.io/takyou94/allstudy-batch
+              args:
+                - "--spring.batch.job.name=sampleWordJob"
               resources:
                 requests:
                   memory: "512Mi"
@@ -36,9 +38,8 @@ spec:
               envFrom:
                 - configMapRef:
                     name: allstudy-batch-dev-configmap
-                # --- 추후 DB 및 외부 API 키 Secret 생성 후 해제 ---
-                # - secretRef:
-                #     name: dev-allstudy-batch-secret
+                - secretRef:
+                    name: dev-allstudy-batch-secret
               env:
                 - name: POD_NAME
                   valueFrom:
