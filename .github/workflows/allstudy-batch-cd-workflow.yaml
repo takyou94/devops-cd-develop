@@ -12,6 +12,7 @@ on:
         default: wordAutoCollectJob
         options:
           - wordAutoCollectJob
+          - translationFillJob
       batch_topic:
         description: '수집할 주제 영문 코드 (예: travel, cafe, hospital / 비우면 기본값)'
         type: string
@@ -24,6 +25,10 @@ on:
         description: '단어 최대 수집 건수 (wordAutoCollectJob용)'
         type: string
         default: '10'
+      batch_max_items:
+        description: '번역 최대 처리 건수 (translationFillJob용)'
+        type: string
+        default: '30'
       cron_schedule:
         description: 'CronJob 스케줄 (Asia/Seoul)'
         type: string
