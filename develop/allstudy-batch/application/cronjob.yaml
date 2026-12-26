@@ -25,11 +25,11 @@ spec:
             - name: allstudy-batch-dev
               image: ghcr.io/takyou94/allstudy-batch
               args:
-                - "--job.name=translationFillJob"
+                - "--job.name=wordAutoCollectJob"
                 - "topic=travel"
                 - "topicNameKo="
-                - "maxWords=10"
-                - "maxItems=30"
+                - "maxWords=30"
+                - "maxItems=0"
               resources:
                 requests:
                   memory: "512Mi"
