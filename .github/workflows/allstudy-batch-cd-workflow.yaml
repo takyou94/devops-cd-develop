@@ -2,26 +2,29 @@ name: Allstudy Batch CD
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: '배포할 소스 브랜치'
-        type: string
-        default: main
       batch_job_name:
-        description: '실행할 Spring Batch Job 이름'
+        description: '실행할 Batch Job 이름'
+        type: choice
+        default: wordAutoCollectJob
+        options:
+          - wordAutoCollectJob
+          - senseImageCollectJob
+      batch_topic:
+        description: '수집할 주제 영문 코드 (예: travel, cafe, hospital / 비우면 기본값)'
         type: string
-        default: sampleWordJob
-      cron_schedule:
-        description: 'CronJob 스케줄 (Asia/Seoul)'
+        default: 'travel'
+      batch_topic_name_ko:
+        description: '신규 주제 한글명 (선택, 비우면 DB 기존값 또는 기본 매핑 사용)'
         type: string
-        default: '0 3 * * *'
-      suspend:
-        description: 'CronJob 자동 스케줄 일시 중지 (수동 테스트 시 true)'
-        type: boolean
-        default: true
-      sync:
-        description: 'Argo CD Sync 실행'
-        type: boolean
-        default: true
+        default: ''
+      batch_max_words:
+        description: '단어 최대 수집 건수 (wordAutoCollectJob용)'
+        type: string
+        default: '10'
+      batch_max_images:
+        description: '이미지 최대 수집 건수 (senseImageCollectJob용)'
+        type: string
+        default: '20'
 
 permissions:
   contents: read
