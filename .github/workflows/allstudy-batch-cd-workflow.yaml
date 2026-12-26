@@ -180,6 +180,7 @@ jobs:
       batch_topic: ${{ inputs.batch_topic }}
       batch_topic_name_ko: ${{ inputs.batch_topic_name_ko }}
       batch_max_words: ${{ inputs.batch_max_words }}
+      batch_max_items: ${{ inputs.batch_max_items }}
       cron_schedule: ${{ inputs.cron_schedule }}
       suspend: ${{ inputs.suspend }}
 
