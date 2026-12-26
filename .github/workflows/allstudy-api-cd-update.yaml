@@ -101,7 +101,7 @@ jobs:
             for FILE in configmap.yaml deployment.yaml service.yaml kustomization.yaml; do
               render "${DIR}/${FILE}" true
             done
-            for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
+            for OPT_FILE in pvc.yaml serviceaccount.yaml secretprovider.yaml secret.yaml; do
               render "${DIR}/${OPT_FILE}" false
             done
           done
