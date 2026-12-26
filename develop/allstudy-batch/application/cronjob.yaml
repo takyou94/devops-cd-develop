@@ -25,7 +25,10 @@ spec:
             - name: allstudy-batch-dev
               image: ghcr.io/takyou94/allstudy-batch
               args:
-                - "--spring.batch.job.name=sampleWordJob"
+                - "--job.name=wordAutoCollectJob"
+                - "topic=travel"
+                - "topicNameKo="
+                - "maxWords=10"
               resources:
                 requests:
                   memory: "512Mi"
