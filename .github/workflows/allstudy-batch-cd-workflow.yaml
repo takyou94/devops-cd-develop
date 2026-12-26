@@ -2,6 +2,10 @@ name: Allstudy Batch CD
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: '배포할 소스 브랜치'
+        type: string
+        default: main
       batch_job_name:
         description: '실행할 Batch Job 이름'
         type: choice
@@ -25,6 +29,18 @@ on:
         description: '이미지 최대 수집 건수 (senseImageCollectJob용)'
         type: string
         default: '20'
+      cron_schedule:
+        description: 'CronJob 스케줄 (Asia/Seoul)'
+        type: string
+        default: '0 3 * * *'
+      suspend:
+        description: 'CronJob 자동 스케줄 일시 중지 (수동 테스트 시 true)'
+        type: boolean
+        default: true
+      sync:
+        description: 'Argo CD Sync 실행'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -43,30 +59,23 @@ env:
   KCTX: docker-desktop
 
 jobs:
-  # =========================================================================
-  # [Job 1] Stage1: 템플릿으로 ApplicationSet.yaml을 생성하거나 병합해 커밋
-  # =========================================================================
   stage1-base:
     name: "1. Stage1 - Base + ApplicationSet"
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      # [Step 1-1] 현재 GitOps 저장소(devops-cd-develop)를 gitops/ 폴더에 체크아웃
-      - name: GitOps 저장소 체크아웃
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
           path: gitops
 
-      # [Step 1-2] 매니페스트 뼈대 저장소(devops-cd-template)를 template/ 폴더에 체크아웃
       - name: Check template repository
         uses: actions/checkout@v6
         with:
           repository: ${{ github.repository_owner }}/devops-cd-template
           path: template
 
-      # [Step 1-3] ApplicationSet 템플릿의 {{...}} 값을 치환해 gitops 저장소에 반영·푸시
       - name: ApplicationSet 생성 또는 병합
         env:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
@@ -107,9 +116,6 @@ jobs:
             git push || { git pull --rebase origin "$REF_NAME"; git push; }
           fi
 
-  # =========================================================================
-  # [Job 2] Decode: 소스 브랜치 최신 커밋 SHA에 해당하는 GHCR 이미지 태그 조회
-  # =========================================================================
   decode-projects:
     name: "2. Decode project"
     needs: stage1-base
@@ -117,7 +123,6 @@ jobs:
     outputs:
       tag: ${{ steps.decode.outputs.tag }}
     steps:
-      # [Step 2-1] allstudy-batch 브랜치의 최신 커밋 SHA를 가져와 GHCR에서 매칭되는 vX.Y.Z-<SHA> 태그 조회
       - name: 브랜치의 커밋과 이미지 태그 조회
         id: decode
         env:
@@ -163,9 +168,6 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "- ${APP} \`${BRANCH}\` → \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
 
-  # =========================================================================
-  # [Job 3] Update: 하위 워크플로우를 호출해 base/·application/ 매니페스트 렌더링 및 커밋
-  # =========================================================================
   update-projects:
     name: "3. update-projects"
     needs: decode-projects
@@ -175,12 +177,13 @@ jobs:
     with:
       version: ${{ needs.decode-projects.outputs.tag }}
       batch_job_name: ${{ inputs.batch_job_name }}
+      batch_topic: ${{ inputs.batch_topic }}
+      batch_topic_name_ko: ${{ inputs.batch_topic_name_ko }}
+      batch_max_words: ${{ inputs.batch_max_words }}
+      batch_max_images: ${{ inputs.batch_max_images }}
       cron_schedule: ${{ inputs.cron_schedule }}
       suspend: ${{ inputs.suspend }}
 
-  # =========================================================================
-  # [Job 4] Sync: 로컬 Mac Self-hosted Runner에서 클러스터에 ApplicationSet 적용 및 Argo CD 동기화
-  # =========================================================================
   argocd-sync-all:
     name: "4. argocd-sync"
     needs: update-projects
@@ -190,19 +193,15 @@ jobs:
     env:
       COMMIT_SHA: ${{ needs.update-projects.outputs.commit_sha }}
     steps:
-      # [Step 4-1] Job 3에서 새 매니페스트가 커밋된 devops-cd-develop 저장소를 체크아웃
-      - name: GitOps 저장소 체크아웃
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
 
-      # [Step 4-2] Mac Self-hosted Runner에서 kubectl 등을 찾을 수 있도록 Homebrew 경로 추가
       - name: PATH 설정 (Homebrew)
         run: |
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      # [Step 4-3] Argo CD LB와 ApplicationSet을 클러스터에 적용하고, Application 리소스 생성 대기
       - name: Base와 ApplicationSet 적용
         run: |
           set -eu
@@ -210,7 +209,6 @@ jobs:
           k() { kubectl --context "$KCTX" "$@"; }
           k apply -f develop/argocd/argocd-server-lb.yaml
           k apply -f "develop/${APP}/application-set/ApplicationSet.yaml"
-
           for i in $(seq 1 30); do
             P=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.spec.source.path}' 2>/dev/null || true)
             [ "$P" = "develop/${APP}/application" ] && exit 0
@@ -219,7 +217,6 @@ jobs:
           echo "::error::Application(${ARGO_APP})의 path가 갱신되지 않았습니다."
           exit 1
 
-      # [Step 4-4] Argo CD 강제 새로고침 -> 자동 Sync 완료 여부 확인(미완료 시 수동 Sync) -> CronJob 배포 검증
       - name: Argo CD Sync
         env:
           REPO: ${{ github.repository }}
@@ -259,8 +256,7 @@ jobs:
             exit 1
           fi
 
-          # 2) 자동 Sync가 시작/완료될 시간을 준 뒤, 이미 대상 커밋으로 Sync 완료되었는지 확인
-          sleep 2
+          # 2) 진행 중인 자동 Sync가 있다면 완료될 때까지 잠시 대기
           for i in $(seq 1 30); do
             PHASE=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
             [ "$PHASE" != "Running" ] && break
@@ -268,18 +264,19 @@ jobs:
           done
 
           SYNC_STATUS=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.sync.status}' 2>/dev/null || true)
-          CUR=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.sync.revision}' 2>/dev/null || true)
+          OP_REV=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.syncResult.revision}' 2>/dev/null || true)
           PHASE=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.phase}' 2>/dev/null || true)
 
-          if [ "$SYNC_STATUS" = "Synced" ] && [ "$CUR" = "$REV" ] && [ "$PHASE" = "Succeeded" ]; then
+          if [ "$SYNC_STATUS" = "Synced" ] && [ "$OP_REV" = "$REV" ] && [ "$PHASE" = "Succeeded" ]; then
             echo "이미 대상 커밋(${REV})으로 자동 Sync가 완료되어 수동 Sync를 건너뜁니다."
           else
-            # 3) 아직 Sync되지 않은 경우에만 수동 Sync(patch) 요청 및 완료 대기
+            # 2-1) startedAt(초 단위) 충돌 방지 후 Sync 작업 지정
             PREV=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.operationState.startedAt}' 2>/dev/null || true)
             sleep 2
             k -n argocd patch application "$ARGO_APP" --type merge \
               -p "{\"operation\":{\"initiatedBy\":{\"username\":\"github-actions\"},\"sync\":{\"revision\":\"${REV}\",\"syncOptions\":[\"CreateNamespace=true\"]}}}"
 
+            # 3) Sync 작업 완료 대기
             SYNC_DONE=false
             PHASE=""
             for i in $(seq 1 90); do
@@ -302,12 +299,13 @@ jobs:
             fi
           fi
 
-          # 4) CronJob 리소스 생성 여부 확인 및 최종 배포 결과 요약 출력
+          # 4) CronJob 생성 및 반영 상태 확인
           k -n "$NAMESPACE" get cronjob "$CRONJOB" > /dev/null
 
           SYNC=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.sync.status}')
           HEALTH=$(k -n argocd get application "$ARGO_APP" -o jsonpath='{.status.health.status}')
           IMG=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')
+          ARGS=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].args}')
           SCHEDULE=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.schedule}')
           SUSPEND=$(k -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.suspend}')
           {
@@ -321,22 +319,24 @@ jobs:
             echo "| 네임스페이스 | \`${NAMESPACE}\` |"
             echo "| CronJob | \`${CRONJOB}\` |"
             echo "| 스케줄 | \`${SCHEDULE}\` (suspend: \`${SUSPEND}\`) |"
+            echo "| 실행 인자(args) | \`${ARGS}\` |"
             echo "| 배포된 이미지 | \`${IMG}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # =========================================================================
-  # [Job 5] Summary: 전체 CD 단계별(1~4) 성공/실패 결과를 GitHub Actions 요약에 기록
-  # =========================================================================
   summary:
     name: "5. Summary"
     needs: [stage1-base, decode-projects, update-projects, argocd-sync-all]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      # [Step 5-1] 이미지 태그 및 각 Job 결과를 마크다운 표로 출력
       - name: 배포 요약
         env:
           TAG: ${{ needs.decode-projects.outputs.tag }}
+          JOB_NAME: ${{ inputs.batch_job_name }}
+          TOPIC: ${{ inputs.batch_topic }}
+          TOPIC_KO: ${{ inputs.batch_topic_name_ko }}
+          MAX_WORDS: ${{ inputs.batch_max_words }}
+          MAX_IMAGES: ${{ inputs.batch_max_images }}
           R1: ${{ needs.stage1-base.result }}
           R2: ${{ needs.decode-projects.result }}
           R3: ${{ needs.update-projects.result }}
@@ -347,7 +347,10 @@ jobs:
             echo
             echo "| 항목 | 값 |"
             echo "|---|---|"
-            echo "| 이미지 태그 | ${TAG:-확인 불가} |"
+            echo "| 이미지 태그 | \`${TAG:-확인 불가}\` |"
+            echo "| Batch Job | \`${JOB_NAME}\` |"
+            echo "| Topic (한글명) | \`${TOPIC:-기본값}\` (${TOPIC_KO:-DB/기본 매핑}) |"
+            echo "| 수집 건수 (Words / Images) | ${MAX_WORDS} / ${MAX_IMAGES} |"
             echo "| 1. Stage1 | ${R1} |"
             echo "| 2. Decode | ${R2} |"
             echo "| 3. update-projects | ${R3} |"
