@@ -22,6 +22,10 @@ on:
         description: '단어 최대 수집 건수'
         type: string
         default: '10'
+      batch_max_items:
+        description: '번역 최대 처리 건수 (translationFillJob용)'
+        type: string
+        default: '30'
       cron_schedule:
         description: 'CronJob 스케줄'
         type: string
@@ -76,6 +80,7 @@ jobs:
           BATCH_TOPIC: ${{ inputs.batch_topic }}
           BATCH_TOPIC_NAME_KO: ${{ inputs.batch_topic_name_ko }}
           BATCH_MAX_WORDS: ${{ inputs.batch_max_words }}
+          BATCH_MAX_ITEMS: ${{ inputs.batch_max_items }}
           CRON_SCHEDULE: ${{ inputs.cron_schedule }}
           SUSPEND: ${{ inputs.suspend }}
         run: |
@@ -111,6 +116,7 @@ jobs:
                 -e "s|{{batchTopic}}|${BATCH_TOPIC}|g" \
                 -e "s|{{batchTopicNameKo}}|${BATCH_TOPIC_NAME_KO}|g" \
                 -e "s|{{batchMaxWords}}|${BATCH_MAX_WORDS}|g" \
+                -e "s|{{batchMaxItems}}|${BATCH_MAX_ITEMS}|g" \
                 -e "s|{{cronSchedule}}|${CRON_SCHEDULE}|g" \
                 -e "s|{{suspend}}|${SUSPEND}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
