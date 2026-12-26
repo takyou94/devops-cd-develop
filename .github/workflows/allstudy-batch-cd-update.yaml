@@ -9,7 +9,23 @@ on:
       batch_job_name:
         description: '실행할 Spring Batch Job 이름'
         type: string
-        default: sampleWordJob
+        default: wordAutoCollectJob
+      batch_topic:
+        description: '수집할 주제 영문 코드'
+        type: string
+        default: 'travel'
+      batch_topic_name_ko:
+        description: '신규 주제 한글명 (선택)'
+        type: string
+        default: ''
+      batch_max_words:
+        description: '단어 최대 수집 건수'
+        type: string
+        default: '10'
+      batch_max_images:
+        description: '이미지 최대 수집 건수'
+        type: string
+        default: '20'
       cron_schedule:
         description: 'CronJob 스케줄'
         type: string
@@ -61,6 +77,10 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           BATCH_JOB_NAME: ${{ inputs.batch_job_name }}
+          BATCH_TOPIC: ${{ inputs.batch_topic }}
+          BATCH_TOPIC_NAME_KO: ${{ inputs.batch_topic_name_ko }}
+          BATCH_MAX_WORDS: ${{ inputs.batch_max_words }}
+          BATCH_MAX_IMAGES: ${{ inputs.batch_max_images }}
           CRON_SCHEDULE: ${{ inputs.cron_schedule }}
           SUSPEND: ${{ inputs.suspend }}
         run: |
@@ -93,6 +113,10 @@ jobs:
                 -e "s|{{cpuRequest}}|${CPU_REQUEST}|g" \
                 -e "s|{{cpuLimit}}|${CPU_LIMIT}|g" \
                 -e "s|{{batchJobName}}|${BATCH_JOB_NAME}|g" \
+                -e "s|{{batchTopic}}|${BATCH_TOPIC}|g" \
+                -e "s|{{batchTopicNameKo}}|${BATCH_TOPIC_NAME_KO}|g" \
+                -e "s|{{batchMaxWords}}|${BATCH_MAX_WORDS}|g" \
+                -e "s|{{batchMaxImages}}|${BATCH_MAX_IMAGES}|g" \
                 -e "s|{{cronSchedule}}|${CRON_SCHEDULE}|g" \
                 -e "s|{{suspend}}|${SUSPEND}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
