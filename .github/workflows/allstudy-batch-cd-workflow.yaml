@@ -12,7 +12,6 @@ on:
         default: wordAutoCollectJob
         options:
           - wordAutoCollectJob
-          - senseImageCollectJob
       batch_topic:
         description: '수집할 주제 영문 코드 (예: travel, cafe, hospital / 비우면 기본값)'
         type: string
@@ -25,10 +24,6 @@ on:
         description: '단어 최대 수집 건수 (wordAutoCollectJob용)'
         type: string
         default: '10'
-      batch_max_images:
-        description: '이미지 최대 수집 건수 (senseImageCollectJob용)'
-        type: string
-        default: '20'
       cron_schedule:
         description: 'CronJob 스케줄 (Asia/Seoul)'
         type: string
@@ -180,7 +175,6 @@ jobs:
       batch_topic: ${{ inputs.batch_topic }}
       batch_topic_name_ko: ${{ inputs.batch_topic_name_ko }}
       batch_max_words: ${{ inputs.batch_max_words }}
-      batch_max_images: ${{ inputs.batch_max_images }}
       cron_schedule: ${{ inputs.cron_schedule }}
       suspend: ${{ inputs.suspend }}
 
@@ -336,7 +330,6 @@ jobs:
           TOPIC: ${{ inputs.batch_topic }}
           TOPIC_KO: ${{ inputs.batch_topic_name_ko }}
           MAX_WORDS: ${{ inputs.batch_max_words }}
-          MAX_IMAGES: ${{ inputs.batch_max_images }}
           R1: ${{ needs.stage1-base.result }}
           R2: ${{ needs.decode-projects.result }}
           R3: ${{ needs.update-projects.result }}
