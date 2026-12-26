@@ -22,10 +22,6 @@ on:
         description: '단어 최대 수집 건수'
         type: string
         default: '10'
-      batch_max_images:
-        description: '이미지 최대 수집 건수'
-        type: string
-        default: '20'
       cron_schedule:
         description: 'CronJob 스케줄'
         type: string
@@ -80,7 +76,6 @@ jobs:
           BATCH_TOPIC: ${{ inputs.batch_topic }}
           BATCH_TOPIC_NAME_KO: ${{ inputs.batch_topic_name_ko }}
           BATCH_MAX_WORDS: ${{ inputs.batch_max_words }}
-          BATCH_MAX_IMAGES: ${{ inputs.batch_max_images }}
           CRON_SCHEDULE: ${{ inputs.cron_schedule }}
           SUSPEND: ${{ inputs.suspend }}
         run: |
@@ -88,7 +83,7 @@ jobs:
           SRC="template/develop/${APP}"
           IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
 
-          render() {  # $1: 상대 경로, $2: 필수 여부
+          render() {
             local TEMPLATE_FILE="${SRC}/$1"
             local TARGET_FILE="gitops/develop/${APP}/$1"
             if [ ! -f "$TEMPLATE_FILE" ]; then
@@ -116,12 +111,10 @@ jobs:
                 -e "s|{{batchTopic}}|${BATCH_TOPIC}|g" \
                 -e "s|{{batchTopicNameKo}}|${BATCH_TOPIC_NAME_KO}|g" \
                 -e "s|{{batchMaxWords}}|${BATCH_MAX_WORDS}|g" \
-                -e "s|{{batchMaxImages}}|${BATCH_MAX_IMAGES}|g" \
                 -e "s|{{cronSchedule}}|${CRON_SCHEDULE}|g" \
                 -e "s|{{suspend}}|${SUSPEND}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
 
-            # 주석 줄과 Argo CD GoTemplate({{ .xxx }})을 제외한 미치환 플레이스홀더 검증
             if grep -vE '^[[:space:]]*#' "$TARGET_FILE" | grep -Eq '\{\{[a-zA-Z0-9_]+\}\}'; then
               echo "::error::치환되지 않은 값이 있습니다: $1"
               grep -nE '\{\{[a-zA-Z0-9_]+\}\}' "$TARGET_FILE" || true
