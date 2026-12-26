@@ -26,9 +26,10 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=cafe"
+                - "topic=travel"
                 - "topicNameKo="
                 - "maxWords=10"
+                - "maxItems=10"
               resources:
                 requests:
                   memory: "512Mi"

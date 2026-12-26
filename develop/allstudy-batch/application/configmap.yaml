@@ -11,3 +11,4 @@ data:
   BATCH_JOB_NAME: "wordAutoCollectJob"
   BATCH_DB_URL: "jdbc:postgresql://host.docker.internal:5432/all_batch?currentSchema=allbatch&reWriteBatchedInserts=true"
   STUDY_DB_URL: "jdbc:postgresql://host.docker.internal:5432/all_study?currentSchema=allstudy&reWriteBatchedInserts=true"
+  GEMINI_MODEL: "gemini-3.5-flash-lite"
