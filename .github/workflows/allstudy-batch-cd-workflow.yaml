@@ -1,11 +1,16 @@
-name: Allstudy Batch CD
+name: Allstudy Batch CD Common
+
 on:
-  workflow_dispatch:
-    inputs: # 총 10개 (GitHub Actions 기본 10개 제한 이내)
+  workflow_call:
+    inputs:
+      target_job:
+        description: '업데이트 대상 Job (word | translation)'
+        type: string
+        required: true
       branch:
         description: '배포할 소스 브랜치'
         type: string
-        default: main
+        default: 'main'
       word_cron_schedule:
         description: '[Word] CronJob 스케줄 (Asia/Seoul)'
         type: string
@@ -27,17 +32,25 @@ on:
         type: string
         default: '10'
       translation_cron_schedule:
-        description: '[Translation] CronJob 스케줄 (Asia/Seoul, 오후 5시 쿼터 리셋 이후 권장)'
+        description: '[Translation] CronJob 스케줄 (Asia/Seoul)'
         type: string
         default: '10 17 * * *'
       translation_suspend:
         description: '[Translation] 자동 스케줄 일시 중지 (수동 테스트 시 true)'
         type: boolean
         default: true
+      translation_topic:
+        description: '[Translation] 특정 주제만 번역 (선택, 비우면 전체 미번역 건)'
+        type: string
+        default: ''
       batch_max_items:
         description: '[Translation] 번역 최대 처리 건수'
         type: string
         default: '30'
+      retranslate_source:
+        description: '[Translation] 미검수 건 강제 재번역 대상 소스 (선택, 예: GEMINI_API)'
+        type: string
+        default: ''
       sync:
         description: 'Argo CD Sync 실행'
         type: boolean
@@ -45,10 +58,7 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: cd-develop
-  cancel-in-progress: false
+  packages: read
 
 env:
   APP: allstudy-batch
@@ -127,17 +137,53 @@ jobs:
     outputs:
       tag: ${{ steps.decode.outputs.tag }}
     steps:
-      # >>> 기존 allstudy-batch-cd-workflow.yaml의 decode-projects steps 내용을 그대로 붙여 넣어 주세요 <<<
       - name: 브랜치의 커밋과 이미지 태그 조회
         id: decode
         env:
           BRANCH: ${{ inputs.branch }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          echo "::error::기존 decode-projects 스텝 본문으로 교체해 주세요."
-          exit 1
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          OWNER_LC=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          BRANCH="${BRANCH:-main}"
 
-  # 3. update-projects: 매니페스트 8개(base 4 + application 4) 렌더링 및 커밋
+          if ! git check-ref-format --branch "$BRANCH" > /dev/null 2>&1; then
+            echo "::error::${APP}: 올바르지 않은 브랜치 이름입니다."
+            exit 1
+          fi
+
+          REPO="${OWNER_LC}/${APP}"
+          SHA=$(git ls-remote "https://github.com/${REPO}.git" "refs/heads/${BRANCH}" | cut -f1 || true)
+          if [ -z "$SHA" ]; then
+            echo "::error::${REPO}에서 브랜치 '${BRANCH}'를 찾을 수 없습니다. 이름과 Public 여부를 확인하세요."
+            exit 1
+          fi
+
+          # GHCR에서 해당 커밋 SHA로 빌드된 최신 버전 태그(vX.Y.Z-SHA) 조회
+          TOKEN=$(curl -fsSL "https://ghcr.io/token?service=ghcr.io&scope=repository:${REPO}:pull" | jq -r '.token // empty' || true)
+          TAG=""
+          if [ -n "$TOKEN" ]; then
+            TAGS_JSON=$(curl -fsSL -H "Authorization: Bearer ${TOKEN}" "https://ghcr.io/v2/${REPO}/tags/list?n=1000" 2>/dev/null || true)
+            if [ -n "$TAGS_JSON" ]; then
+              TAG=$(echo "$TAGS_JSON" \
+                | jq -r '.tags[]? // empty' \
+                | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+-${SHA}$" \
+                | sort -V \
+                | tail -n 1 || true)
+            fi
+          fi
+
+          IMAGE="ghcr.io/${REPO}"
+          if [ -z "$TAG" ] || ! docker manifest inspect "${IMAGE}:${TAG}" > /dev/null 2>&1; then
+            echo "::error::${IMAGE}에서 커밋 '${SHA}'의 빌드 이미지를 찾을 수 없습니다. 해당 브랜치로 CI를 먼저 실행하세요."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "- ${APP} \`${BRANCH}\` → \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # 3. update-projects: 선택한 Job의 CronJob만 갱신 + 상대 Job 기존 설정 보존
   update-projects:
     name: "3. update-projects"
     needs: decode-projects
@@ -145,6 +191,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/allstudy-batch-cd-update.yaml
     with:
+      target_job: ${{ inputs.target_job }}
       version: ${{ needs.decode-projects.outputs.tag }}
       word_cron_schedule: ${{ inputs.word_cron_schedule }}
       word_suspend: ${{ inputs.word_suspend }}
@@ -153,7 +200,9 @@ jobs:
       batch_max_words: ${{ inputs.batch_max_words }}
       translation_cron_schedule: ${{ inputs.translation_cron_schedule }}
       translation_suspend: ${{ inputs.translation_suspend }}
+      translation_topic: ${{ inputs.translation_topic }}
       batch_max_items: ${{ inputs.batch_max_items }}
+      retranslate_source: ${{ inputs.retranslate_source }}
 
   # 4. argocd-sync: 로컬 Self-hosted Runner에서 Argo CD Sync 및 CronJob 2개 검증
   argocd-sync-all:
@@ -309,7 +358,7 @@ jobs:
             echo "| Translation 인자(args) | \`${TR_ARGS}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # 5. Summary: 전체 단계 결과 요약
+  # 5. Summary: 선택한 Job 기준 배포 결과 요약
   summary:
     name: "5. Summary"
     needs: [stage1-base, decode-projects, update-projects, argocd-sync-all]
@@ -318,6 +367,7 @@ jobs:
     steps:
       - name: 배포 요약
         env:
+          TARGET_JOB: ${{ inputs.target_job }}
           TAG: ${{ needs.decode-projects.outputs.tag }}
           WORD_SCHEDULE: ${{ inputs.word_cron_schedule }}
           WORD_SUSPEND: ${{ inputs.word_suspend }}
@@ -326,22 +376,30 @@ jobs:
           MAX_WORDS: ${{ inputs.batch_max_words }}
           TR_SCHEDULE: ${{ inputs.translation_cron_schedule }}
           TR_SUSPEND: ${{ inputs.translation_suspend }}
+          TR_TOPIC: ${{ inputs.translation_topic }}
           MAX_ITEMS: ${{ inputs.batch_max_items }}
+          RETRANSLATE_SOURCE: ${{ inputs.retranslate_source }}
           R1: ${{ needs.stage1-base.result }}
           R2: ${{ needs.decode-projects.result }}
           R3: ${{ needs.update-projects.result }}
           R4: ${{ needs.argocd-sync-all.result }}
         run: |
           {
-            echo "## 🚀 ${APP} CD 요약"
+            echo "## 🚀 ${APP} CD 요약 (${TARGET_JOB})"
             echo
             echo "| 항목 | 값 |"
             echo "|---|---|"
+            echo "| 대상 Job | \`${TARGET_JOB}\` |"
             echo "| 이미지 태그 | \`${TAG:-확인 불가}\` |"
-            echo "| [Word] 스케줄 / 중지 | \`${WORD_SCHEDULE}\` / \`${WORD_SUSPEND}\` |"
-            echo "| [Word] topic / topicNameKo / maxWords | \`${TOPIC}\` / \`${TOPIC_KO:-없음}\` / \`${MAX_WORDS}\` |"
-            echo "| [Translation] 스케줄 / 중지 | \`${TR_SCHEDULE}\` / \`${TR_SUSPEND}\` |"
-            echo "| [Translation] maxItems | \`${MAX_ITEMS}\` |"
+            if [ "${TARGET_JOB}" = "word" ]; then
+              echo "| CronJob | \`${PROJECT_NAME}-${ENV}-word-cronjob\` |"
+              echo "| [Word] 스케줄 / 중지 | \`${WORD_SCHEDULE}\` / \`${WORD_SUSPEND}\` |"
+              echo "| [Word] topic / topicNameKo / maxWords | \`${TOPIC}\` / \`${TOPIC_KO:-기본 매핑}\` / \`${MAX_WORDS}\` |"
+            else
+              echo "| CronJob | \`${PROJECT_NAME}-${ENV}-translation-cronjob\` |"
+              echo "| [Translation] 스케줄 / 중지 | \`${TR_SCHEDULE}\` / \`${TR_SUSPEND}\` |"
+              echo "| [Translation] topic / maxItems / retranslateSource | \`${TR_TOPIC:-전체 미번역 건}\` / \`${MAX_ITEMS}\` / \`${RETRANSLATE_SOURCE:-없음}\` |"
+            fi
             echo "| 1. Stage1 | ${R1} |"
             echo "| 2. Decode | ${R2} |"
             echo "| 3. update-projects | ${R3} |"
