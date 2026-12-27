@@ -3,7 +3,7 @@ kind: CronJob
 metadata:
   name: allstudy-batch-dev-translation-cronjob
 spec:
-  schedule: "10 17 * * *"
+  schedule: "* * * * *"
   timeZone: "Asia/Seoul"
   suspend: true
   concurrencyPolicy: Forbid
