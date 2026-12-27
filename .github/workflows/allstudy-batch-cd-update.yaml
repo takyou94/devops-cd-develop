@@ -1,7 +1,12 @@
 name: Allstudy Batch CD Update
+
 on:
   workflow_call:
     inputs:
+      target_job:
+        description: '업데이트 대상 Job (word | translation)'
+        type: string
+        required: true
       version:
         description: '배포할 이미지 태그'
         type: string
@@ -34,10 +39,18 @@ on:
         description: '번역 CronJob 일시 중지 여부'
         type: boolean
         default: true
+      translation_topic:
+        description: '번역 대상 주제 코드 (선택, 비우면 전체)'
+        type: string
+        default: ''
       batch_max_items:
         description: '번역 최대 처리 건수'
         type: string
         default: '30'
+      retranslate_source:
+        description: '미검수 건 강제 재번역 대상 소스 (선택)'
+        type: string
+        default: ''
     outputs:
       commit_sha:
         description: 'GitOps 반영 커밋 SHA'
@@ -65,23 +78,21 @@ jobs:
     outputs:
       commit_sha: ${{ steps.push.outputs.commit_sha }}
     steps:
-      # 1) 배포 결과물이 저장될 devops-cd-develop 체크아웃
       - name: Check out GitOps repository
         uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
           path: gitops
 
-      # 2) 원본 매니페스트 템플릿(devops-cd-template) 체크아웃
       - name: Check template repository
         uses: actions/checkout@v6
         with:
           repository: ${{ github.repository_owner }}/devops-cd-template
           path: template
 
-      # 3) base / application 4개씩 렌더링 + 구 cronjob.yaml 삭제 + kustomize 문법 검증
-      - name: 템플릿 렌더링 (항상 덮어쓰기)
+      - name: 템플릿 렌더링 (선택 Job 갱신 + 상대 Job 보존)
         env:
+          TARGET_JOB: ${{ inputs.target_job }}
           VERSION: ${{ inputs.version }}
           WORD_CRON_SCHEDULE: ${{ inputs.word_cron_schedule }}
           WORD_SUSPEND: ${{ inputs.word_suspend }}
@@ -90,7 +101,9 @@ jobs:
           BATCH_MAX_WORDS: ${{ inputs.batch_max_words }}
           TRANSLATION_CRON_SCHEDULE: ${{ inputs.translation_cron_schedule }}
           TRANSLATION_SUSPEND: ${{ inputs.translation_suspend }}
+          TRANSLATION_TOPIC: ${{ inputs.translation_topic }}
           BATCH_MAX_ITEMS: ${{ inputs.batch_max_items }}
+          RETRANSLATE_SOURCE: ${{ inputs.retranslate_source }}
         run: |
           set -euo pipefail
           SRC="template/develop/${APP}"
@@ -127,10 +140,11 @@ jobs:
                 -e "s|{{batchMaxWords}}|${BATCH_MAX_WORDS}|g" \
                 -e "s|{{translationCronSchedule}}|${TRANSLATION_CRON_SCHEDULE}|g" \
                 -e "s|{{translationSuspend}}|${TRANSLATION_SUSPEND}|g" \
+                -e "s|{{translationTopic}}|${TRANSLATION_TOPIC}|g" \
                 -e "s|{{batchMaxItems}}|${BATCH_MAX_ITEMS}|g" \
+                -e "s|{{retranslateSource}}|${RETRANSLATE_SOURCE}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
 
-            # 주석 줄과 Argo CD GoTemplate({{ .xxx }})을 제외한 미치환 플레이스홀더 검증
             if grep -vE '^[[:space:]]*#' "$TARGET_FILE" | grep -Eq '\{\{[a-zA-Z0-9_]+\}\}'; then
               echo "::error::치환되지 않은 값이 있습니다: $1"
               grep -nE '\{\{[a-zA-Z0-9_]+\}\}' "$TARGET_FILE" || true
@@ -138,8 +152,9 @@ jobs:
             fi
           }
 
+          # 1) 공용 파일(configmap, kustomization, 선택 파일)은 항상 최신 버전으로 렌더링
           for DIR in base application; do
-            for FILE in configmap.yaml cronjob-word.yaml cronjob-translation.yaml kustomization.yaml; do
+            for FILE in configmap.yaml kustomization.yaml; do
               render "${DIR}/${FILE}" true
             done
             for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
@@ -147,16 +162,33 @@ jobs:
             done
           done
 
-          # 기존 단일 cronjob.yaml이 남아 있으면 제거 (Argo CD prune으로 클러스터에서도 자동 정리)
-          rm -f "gitops/develop/${APP}/base/cronjob.yaml" "gitops/develop/${APP}/application/cronjob.yaml"
+          # 2) 단어 수집 CronJob: target_job=word이거나 파일이 아직 없을 때만 렌더링
+          if [ "$TARGET_JOB" = "word" ] || [ ! -f "gitops/develop/${APP}/base/cronjob-word.yaml" ] || [ ! -f "gitops/develop/${APP}/application/cronjob-word.yaml" ]; then
+            echo "렌더링 수행: cronjob-word.yaml (target_job=${TARGET_JOB})"
+            render "base/cronjob-word.yaml" true
+            render "application/cronjob-word.yaml" true
+          else
+            echo "기존 설정 보존: cronjob-word.yaml"
+          fi
 
+          # 3) 번역 CronJob: target_job=translation이거나 파일이 아직 없을 때만 렌더링
+          if [ "$TARGET_JOB" = "translation" ] || [ ! -f "gitops/develop/${APP}/base/cronjob-translation.yaml" ] || [ ! -f "gitops/develop/${APP}/application/cronjob-translation.yaml" ]; then
+            echo "렌더링 수행: cronjob-translation.yaml (target_job=${TARGET_JOB})"
+            render "base/cronjob-translation.yaml" true
+            render "application/cronjob-translation.yaml" true
+          else
+            echo "기존 설정 보존: cronjob-translation.yaml"
+          fi
+
+          # 4) 구 단일 cronjob.yaml 정리 및 Kustomize 문법 검증
+          rm -f "gitops/develop/${APP}/base/cronjob.yaml" "gitops/develop/${APP}/application/cronjob.yaml"
           kubectl kustomize "gitops/develop/${APP}/application" > /dev/null
 
-      # 4) 신규 생성/수정 및 삭제된 파일(git add -A)까지 반영해 커밋·푸시
       - name: 커밋과 푸시
         id: push
         working-directory: gitops
         env:
+          TARGET_JOB: ${{ inputs.target_job }}
           VERSION: ${{ inputs.version }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -167,11 +199,11 @@ jobs:
           if git diff --staged --quiet; then
             COMMIT_SHA=$(git rev-parse HEAD)
             echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
-            echo "- ${APP}: 내용이 같아 커밋을 건너뜀 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ${APP} (${TARGET_JOB}): 내용이 같아 커밋을 건너뜀 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          git commit -m "Deploy ${APP} ${VERSION}"
+          git commit -m "Deploy ${APP} (${TARGET_JOB}) ${VERSION}"
           git push || { git pull --rebase origin "$REF_NAME"; git push; }
           COMMIT_SHA=$(git rev-parse HEAD)
           echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "- ${APP}: \`${VERSION}\` 커밋, 푸시 완료 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ${APP} (${TARGET_JOB}): \`${VERSION}\` 커밋, 푸시 완료 (\`${COMMIT_SHA:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
