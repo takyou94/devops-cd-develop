@@ -1,9 +1,9 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: allstudy-batch-dev-cronjob
+  name: allstudy-batch-dev-translation-cronjob
 spec:
-  schedule: "0 3 * * *"
+  schedule: "10 17 * * *"
   timeZone: "Asia/Seoul"
   suspend: true
   concurrencyPolicy: Forbid
@@ -15,21 +15,21 @@ spec:
       template:
         metadata:
           labels:
-            app: allstudy-batch-dev
+            app: allstudy-batch-dev-translation
             color: dev
         spec:
           # --- 향후 Workload Identity / ServiceAccount 연동 시 해제 ---
           # serviceAccountName: allstudy-batch-dev-sa
           restartPolicy: OnFailure
           containers:
-            - name: allstudy-batch-dev
+            - name: allstudy-batch-dev-translation
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=translationFillJob"
-                - "topic=travel"
-                - "topicNameKo="
-                - "maxWords=10"
+                - "targetLang=ko"
+                - "topic="
                 - "maxItems=30"
+                - "retranslateSource="
               resources:
                 requests:
                   memory: "512Mi"

@@ -11,10 +11,16 @@ patches:
       allowNameChange: true
   - target:
       kind: CronJob
-      name: base-cronjob-change
-    path: cronjob.yaml
+      name: base-cronjob-word-change
+    path: cronjob-word.yaml
+    options:
+      allowNameChange: true
+  - target:
+      kind: CronJob
+      name: base-cronjob-translation-change
+    path: cronjob-translation.yaml
     options:
       allowNameChange: true
 images:
   - name: ghcr.io/takyou94/allstudy-batch
-    newTag: "v1.0.12-1e73e68b3ebbd7b8c14e9355d79bb6f078f7a59e"
+    newTag: "v1.0.14-5ac5aacfc6de37b834c31a7cc3f71e7d3857a99f"
