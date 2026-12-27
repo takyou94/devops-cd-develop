@@ -1,0 +1,55 @@
+name: Allstudy Batch - Translation Fill CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '배포할 소스 브랜치'
+        type: string
+        default: 'main'
+      translation_topic:
+        description: '특정 주제만 번역 (선택, 비우면 전체 미번역 건 처리)'
+        type: string
+        default: ''
+      batch_max_items:
+        description: '1회 최대 번역 건수'
+        type: string
+        default: '30'
+      retranslate_source:
+        description: '미검수 건 강제 재번역 대상 (선택, 예: GEMINI_API)'
+        type: string
+        default: ''
+      translation_cron_schedule:
+        description: 'CronJob 스케줄 (Asia/Seoul)'
+        type: string
+        default: '10 17 * * *'
+      translation_suspend:
+        description: 'CronJob 자동 스케줄 일시 중지 (수동 테스트 시 true)'
+        type: boolean
+        default: true
+      sync:
+        description: 'Argo CD Sync 실행'
+        type: boolean
+        default: true
+
+concurrency:
+  group: cd-develop
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "Translation Fill CD"
+    permissions:
+      contents: write
+      packages: read
+    uses: ./.github/workflows/allstudy-batch-cd-workflow.yaml
+    with:
+      target_job: 'translation'
+      branch: ${{ inputs.branch }}
+      translation_topic: ${{ inputs.translation_topic }}
+      batch_max_items: ${{ inputs.batch_max_items }}
+      retranslate_source: ${{ inputs.retranslate_source }}
+      translation_cron_schedule: ${{ inputs.translation_cron_schedule }}
+      translation_suspend: ${{ inputs.translation_suspend }}
+      sync: ${{ inputs.sync }}
+    secrets: inherit

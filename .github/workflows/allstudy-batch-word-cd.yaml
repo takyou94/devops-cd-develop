@@ -1,0 +1,55 @@
+name: Allstudy Batch - Word Collect CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '배포할 소스 브랜치'
+        type: string
+        default: 'main'
+      batch_topic:
+        description: '수집할 주제 영문 코드 (예: travel, airport, cafe)'
+        type: string
+        default: 'travel'
+      batch_topic_name_ko:
+        description: '신규 주제 한글명 (선택, 비우면 기본 매핑 사용)'
+        type: string
+        default: ''
+      batch_max_words:
+        description: '최대 수집 영단어 수'
+        type: string
+        default: '10'
+      word_cron_schedule:
+        description: 'CronJob 스케줄 (Asia/Seoul)'
+        type: string
+        default: '0 3 * * *'
+      word_suspend:
+        description: 'CronJob 자동 스케줄 일시 중지 (수동 테스트 시 true)'
+        type: boolean
+        default: true
+      sync:
+        description: 'Argo CD Sync 실행'
+        type: boolean
+        default: true
+
+concurrency:
+  group: cd-develop
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "Word Collect CD"
+    permissions:
+      contents: write
+      packages: read
+    uses: ./.github/workflows/allstudy-batch-cd-workflow.yaml
+    with:
+      target_job: 'word'
+      branch: ${{ inputs.branch }}
+      batch_topic: ${{ inputs.batch_topic }}
+      batch_topic_name_ko: ${{ inputs.batch_topic_name_ko }}
+      batch_max_words: ${{ inputs.batch_max_words }}
+      word_cron_schedule: ${{ inputs.word_cron_schedule }}
+      word_suspend: ${{ inputs.word_suspend }}
+      sync: ${{ inputs.sync }}
+    secrets: inherit
