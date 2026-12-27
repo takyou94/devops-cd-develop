@@ -6,12 +6,16 @@ on:
         description: '배포할 이미지 태그'
         type: string
         required: true
-      batch_job_name:
-        description: '실행할 Spring Batch Job 이름'
+      word_cron_schedule:
+        description: '단어 수집 CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: wordAutoCollectJob
+        default: '0 3 * * *'
+      word_suspend:
+        description: '단어 수집 CronJob 일시 중지 여부'
+        type: boolean
+        default: true
       batch_topic:
-        description: '수집할 주제 영문 코드'
+        description: '단어 수집 주제 영문 코드'
         type: string
         default: 'travel'
       batch_topic_name_ko:
@@ -22,18 +26,18 @@ on:
         description: '단어 최대 수집 건수'
         type: string
         default: '10'
-      batch_max_items:
-        description: '번역 최대 처리 건수 (translationFillJob용)'
+      translation_cron_schedule:
+        description: '번역 CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: '30'
-      cron_schedule:
-        description: 'CronJob 스케줄'
-        type: string
-        default: '0 3 * * *'
-      suspend:
-        description: 'CronJob 일시 중지 여부'
+        default: '10 17 * * *'
+      translation_suspend:
+        description: '번역 CronJob 일시 중지 여부'
         type: boolean
         default: true
+      batch_max_items:
+        description: '번역 최대 처리 건수'
+        type: string
+        default: '30'
     outputs:
       commit_sha:
         description: 'GitOps 반영 커밋 SHA'
@@ -61,34 +65,38 @@ jobs:
     outputs:
       commit_sha: ${{ steps.push.outputs.commit_sha }}
     steps:
+      # 1) 배포 결과물이 저장될 devops-cd-develop 체크아웃
       - name: Check out GitOps repository
         uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
           path: gitops
 
+      # 2) 원본 매니페스트 템플릿(devops-cd-template) 체크아웃
       - name: Check template repository
         uses: actions/checkout@v6
         with:
           repository: ${{ github.repository_owner }}/devops-cd-template
           path: template
 
+      # 3) base / application 4개씩 렌더링 + 구 cronjob.yaml 삭제 + kustomize 문법 검증
       - name: 템플릿 렌더링 (항상 덮어쓰기)
         env:
           VERSION: ${{ inputs.version }}
-          BATCH_JOB_NAME: ${{ inputs.batch_job_name }}
+          WORD_CRON_SCHEDULE: ${{ inputs.word_cron_schedule }}
+          WORD_SUSPEND: ${{ inputs.word_suspend }}
           BATCH_TOPIC: ${{ inputs.batch_topic }}
           BATCH_TOPIC_NAME_KO: ${{ inputs.batch_topic_name_ko }}
           BATCH_MAX_WORDS: ${{ inputs.batch_max_words }}
+          TRANSLATION_CRON_SCHEDULE: ${{ inputs.translation_cron_schedule }}
+          TRANSLATION_SUSPEND: ${{ inputs.translation_suspend }}
           BATCH_MAX_ITEMS: ${{ inputs.batch_max_items }}
-          CRON_SCHEDULE: ${{ inputs.cron_schedule }}
-          SUSPEND: ${{ inputs.suspend }}
         run: |
           set -euo pipefail
           SRC="template/develop/${APP}"
           IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
 
-          render() {
+          render() {  # $1: 상대 경로, $2: 필수 여부
             local TEMPLATE_FILE="${SRC}/$1"
             local TARGET_FILE="gitops/develop/${APP}/$1"
             if [ ! -f "$TEMPLATE_FILE" ]; then
@@ -112,15 +120,17 @@ jobs:
                 -e "s|{{memoryLimit}}|${MEMORY_LIMIT}|g" \
                 -e "s|{{cpuRequest}}|${CPU_REQUEST}|g" \
                 -e "s|{{cpuLimit}}|${CPU_LIMIT}|g" \
-                -e "s|{{batchJobName}}|${BATCH_JOB_NAME}|g" \
+                -e "s|{{wordCronSchedule}}|${WORD_CRON_SCHEDULE}|g" \
+                -e "s|{{wordSuspend}}|${WORD_SUSPEND}|g" \
                 -e "s|{{batchTopic}}|${BATCH_TOPIC}|g" \
                 -e "s|{{batchTopicNameKo}}|${BATCH_TOPIC_NAME_KO}|g" \
                 -e "s|{{batchMaxWords}}|${BATCH_MAX_WORDS}|g" \
+                -e "s|{{translationCronSchedule}}|${TRANSLATION_CRON_SCHEDULE}|g" \
+                -e "s|{{translationSuspend}}|${TRANSLATION_SUSPEND}|g" \
                 -e "s|{{batchMaxItems}}|${BATCH_MAX_ITEMS}|g" \
-                -e "s|{{cronSchedule}}|${CRON_SCHEDULE}|g" \
-                -e "s|{{suspend}}|${SUSPEND}|g" \
                 "$TEMPLATE_FILE" > "$TARGET_FILE"
 
+            # 주석 줄과 Argo CD GoTemplate({{ .xxx }})을 제외한 미치환 플레이스홀더 검증
             if grep -vE '^[[:space:]]*#' "$TARGET_FILE" | grep -Eq '\{\{[a-zA-Z0-9_]+\}\}'; then
               echo "::error::치환되지 않은 값이 있습니다: $1"
               grep -nE '\{\{[a-zA-Z0-9_]+\}\}' "$TARGET_FILE" || true
@@ -129,7 +139,7 @@ jobs:
           }
 
           for DIR in base application; do
-            for FILE in configmap.yaml cronjob.yaml kustomization.yaml; do
+            for FILE in configmap.yaml cronjob-word.yaml cronjob-translation.yaml kustomization.yaml; do
               render "${DIR}/${FILE}" true
             done
             for OPT_FILE in serviceaccount.yaml secretprovider.yaml secret.yaml; do
@@ -137,8 +147,12 @@ jobs:
             done
           done
 
+          # 기존 단일 cronjob.yaml이 남아 있으면 제거 (Argo CD prune으로 클러스터에서도 자동 정리)
+          rm -f "gitops/develop/${APP}/base/cronjob.yaml" "gitops/develop/${APP}/application/cronjob.yaml"
+
           kubectl kustomize "gitops/develop/${APP}/application" > /dev/null
 
+      # 4) 신규 생성/수정 및 삭제된 파일(git add -A)까지 반영해 커밋·푸시
       - name: 커밋과 푸시
         id: push
         working-directory: gitops
@@ -149,7 +163,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "develop/${APP}/base" "develop/${APP}/application"
+          git add -A "develop/${APP}/base" "develop/${APP}/application"
           if git diff --staged --quiet; then
             COMMIT_SHA=$(git rev-parse HEAD)
             echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
