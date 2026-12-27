@@ -3,9 +3,9 @@ kind: CronJob
 metadata:
   name: allstudy-batch-dev-word-cronjob
 spec:
-  schedule: "* * * * *"
+  schedule: "0 3 * * *"
   timeZone: "Asia/Seoul"
-  suspend: false
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
