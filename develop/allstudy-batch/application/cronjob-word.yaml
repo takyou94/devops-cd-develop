@@ -5,7 +5,7 @@ metadata:
 spec:
   schedule: "* * * * *"
   timeZone: "Asia/Seoul"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
