@@ -27,7 +27,7 @@ spec:
               args:
                 - "--job.name=wordAutoCollectJob"
                 - "topic=airport"
-                - "topicNameKo="
+                - "topicNameKo=공항"
                 - "maxWords=10"
               resources:
                 requests:
