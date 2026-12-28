@@ -26,7 +26,7 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=school"
+                - "topic=travel"
                 - "topicNameKo="
                 - "maxWords=10"
               resources:
