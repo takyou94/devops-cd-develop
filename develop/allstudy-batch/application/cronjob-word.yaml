@@ -26,8 +26,8 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=computer"
-                - "topicNameKo=컴퓨터"
+                - "topic=food"
+                - "topicNameKo=음식"
                 - "maxWords=10"
               resources:
                 requests:
