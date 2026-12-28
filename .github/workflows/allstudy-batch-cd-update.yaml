@@ -20,11 +20,11 @@ on:
         type: boolean
         default: true
       batch_topic:
-        description: '단어 수집 주제 영문 코드'
+        description: '단어 수집 주제 영문 코드 (word 실행 시 필수)'
         type: string
-        default: 'travel'
+        default: ''
       batch_topic_name_ko:
-        description: '신규 주제 한글명 (선택)'
+        description: '신규 주제 한글명 (DB 미등록 주제일 때 필수)'
         type: string
         default: ''
       batch_max_words:
@@ -108,6 +108,53 @@ jobs:
           set -euo pipefail
           SRC="template/develop/${APP}"
           IMAGE="${ACR_HOST}/${IMAGE_REPOSITORY}"
+
+          validate_sed_safe() {
+            local name="$1"
+            local val="$2"
+            case "$val" in
+              *'|'*|*'&'*|*'\'*|*$'\n'*)
+                echo "::error::${name}에 사용할 수 없는 문자(|, &, \\, 줄바꿈)가 포함되어 있습니다."
+                exit 1
+                ;;
+            esac
+          }
+
+          case "$TARGET_JOB" in
+            word|translation) ;;
+            *)
+              echo "::error::target_job은 'word' 또는 'translation'이어야 합니다. (입력값: '${TARGET_JOB}')"
+              exit 1
+              ;;
+          esac
+
+          validate_sed_safe "version" "$VERSION"
+          validate_sed_safe "word_cron_schedule" "$WORD_CRON_SCHEDULE"
+          validate_sed_safe "batch_topic" "$BATCH_TOPIC"
+          validate_sed_safe "batch_topic_name_ko" "$BATCH_TOPIC_NAME_KO"
+          validate_sed_safe "batch_max_words" "$BATCH_MAX_WORDS"
+          validate_sed_safe "translation_cron_schedule" "$TRANSLATION_CRON_SCHEDULE"
+          validate_sed_safe "translation_topic" "$TRANSLATION_TOPIC"
+          validate_sed_safe "batch_max_items" "$BATCH_MAX_ITEMS"
+          validate_sed_safe "retranslate_source" "$RETRANSLATE_SOURCE"
+
+          if [ "$TARGET_JOB" = "word" ]; then
+            if [ -z "${BATCH_TOPIC//[[:space:]]/}" ]; then
+              echo "::error::[word] batch_topic은 필수 입력값입니다."
+              exit 1
+            fi
+            if ! [[ "$BATCH_MAX_WORDS" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::[word] batch_max_words는 1 이상의 정수여야 합니다. (입력값: '${BATCH_MAX_WORDS}')"
+              exit 1
+            fi
+          fi
+
+          if [ "$TARGET_JOB" = "translation" ]; then
+            if ! [[ "$BATCH_MAX_ITEMS" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::[translation] batch_max_items는 1 이상의 정수여야 합니다. (입력값: '${BATCH_MAX_ITEMS}')"
+              exit 1
+            fi
+          fi
 
           render() {  # $1: 상대 경로, $2: 필수 여부
             local TEMPLATE_FILE="${SRC}/$1"
