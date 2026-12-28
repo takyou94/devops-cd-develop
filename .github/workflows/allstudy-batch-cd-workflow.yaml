@@ -22,9 +22,9 @@ on:
       batch_topic:
         description: '[Word] 수집할 주제 영문 코드 (예: travel, cafe, hospital)'
         type: string
-        default: 'travel'
+        default: ''
       batch_topic_name_ko:
-        description: '[Word] 신규 주제 한글명 (선택, | 및 & 문자 제외)'
+        description: '[Word] 신규 주제 한글명 (DB 미등록 주제일 때 필수, | 및 & 문자 제외)'
         type: string
         default: ''
       batch_max_words:
@@ -394,11 +394,13 @@ jobs:
             if [ "${TARGET_JOB}" = "word" ]; then
               echo "| CronJob | \`${PROJECT_NAME}-${ENV}-word-cronjob\` |"
               echo "| [Word] 스케줄 / 중지 | \`${WORD_SCHEDULE}\` / \`${WORD_SUSPEND}\` |"
-              echo "| [Word] topic / topicNameKo / maxWords | \`${TOPIC}\` / \`${TOPIC_KO:-기본 매핑}\` / \`${MAX_WORDS}\` |"
-            else
+              echo "| [Word] topic / topicNameKo / maxWords | \`${TOPIC}\` / \`${TOPIC_KO:-DB 기존값 사용}\` / \`${MAX_WORDS}\` |"
+            elif [ "${TARGET_JOB}" = "translation" ]; then
               echo "| CronJob | \`${PROJECT_NAME}-${ENV}-translation-cronjob\` |"
               echo "| [Translation] 스케줄 / 중지 | \`${TR_SCHEDULE}\` / \`${TR_SUSPEND}\` |"
               echo "| [Translation] topic / maxItems / retranslateSource | \`${TR_TOPIC:-전체 미번역 건}\` / \`${MAX_ITEMS}\` / \`${RETRANSLATE_SOURCE:-없음}\` |"
+            else
+              echo "| 오류 | 허용되지 않은 target_job: \`${TARGET_JOB}\` |"
             fi
             echo "| 1. Stage1 | ${R1} |"
             echo "| 2. Decode | ${R2} |"
