@@ -5,7 +5,7 @@ metadata:
 spec:
   schedule: "* * * * *"
   timeZone: "Asia/Seoul"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -26,8 +26,8 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=travel"
-                - "topicNameKo="
+                - "topic=school"
+                - "topicNameKo=학교"
                 - "maxWords=10"
               resources:
                 requests:
