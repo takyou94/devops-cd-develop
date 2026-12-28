@@ -3,9 +3,9 @@ kind: CronJob
 metadata:
   name: allstudy-batch-dev-word-cronjob
 spec:
-  schedule: "0 3 * * *"
+  schedule: "* * * * *"
   timeZone: "Asia/Seoul"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -26,7 +26,7 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=travel"
+                - "topic=airport"
                 - "topicNameKo="
                 - "maxWords=10"
               resources:
