@@ -3,9 +3,9 @@ kind: CronJob
 metadata:
   name: allstudy-batch-dev-word-cronjob
 spec:
-  schedule: "* * * * *"
+  schedule: "*/3 * * * *"
   timeZone: "Asia/Seoul"
-  suspend: false
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -26,8 +26,8 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=food"
-                - "topicNameKo=음식"
+                - "topic=Company"
+                - "topicNameKo=회사"
                 - "maxWords=10"
               resources:
                 requests:
