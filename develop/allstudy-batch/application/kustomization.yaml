@@ -23,4 +23,4 @@ patches:
       allowNameChange: true
 images:
   - name: ghcr.io/takyou94/allstudy-batch
-    newTag: "v1.0.19-e82ee1cec9c9106738a43b8ceb19e3230452d550"
+    newTag: "v1.0.20-1ef6c9b66303b1896e8a81c05bac0018a01a2ead"

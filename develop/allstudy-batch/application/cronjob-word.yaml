@@ -26,8 +26,8 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=airport"
-                - "topicNameKo=공항"
+                - "topic=school"
+                - "topicNameKo=학교"
                 - "maxWords=10"
               resources:
                 requests:
