@@ -26,8 +26,8 @@ spec:
               image: ghcr.io/takyou94/allstudy-batch
               args:
                 - "--job.name=wordAutoCollectJob"
-                - "topic=Company"
-                - "topicNameKo=회사"
+                - "topic=computer"
+                - "topicNameKo=컴퓨터"
                 - "maxWords=10"
               resources:
                 requests:
