@@ -14,7 +14,7 @@ on:
       word_cron_schedule:
         description: '[Word] CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: '0 3 * * *'
+        default: '* * * * *'
       word_suspend:
         description: '[Word] 자동 스케줄 일시 중지 (수동 테스트 시 true)'
         type: boolean
