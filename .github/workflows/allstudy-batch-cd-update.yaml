@@ -14,7 +14,7 @@ on:
       word_cron_schedule:
         description: '단어 수집 CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: '0 3 * * *'
+        default: '* * * * *'
       word_suspend:
         description: '단어 수집 CronJob 일시 중지 여부'
         type: boolean
@@ -34,7 +34,7 @@ on:
       translation_cron_schedule:
         description: '번역 CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: '10 17 * * *'
+        default: '* * * * *'
       translation_suspend:
         description: '번역 CronJob 일시 중지 여부'
         type: boolean
