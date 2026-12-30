@@ -34,7 +34,7 @@ on:
       translation_cron_schedule:
         description: '[Translation] CronJob 스케줄 (Asia/Seoul)'
         type: string
-        default: '10 17 * * *'
+        default: '* * * * *'
       translation_suspend:
         description: '[Translation] 자동 스케줄 일시 중지 (수동 테스트 시 true)'
         type: boolean
