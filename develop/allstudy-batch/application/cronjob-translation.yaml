@@ -27,9 +27,9 @@ spec:
               args:
                 - "--job.name=translationFillJob"
                 - "targetLang=ko"
-                - "topic="
+                - "topic=cafe"
                 - "maxItems=30"
-                - "retranslateSource="
+                - "retranslateSource=카페"
               resources:
                 requests:
                   memory: "512Mi"
